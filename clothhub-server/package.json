@@ -1,0 +1,27 @@
+{
+  "name": "clothhub-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend API for ClothHub (clothes, outfits, avatars) with SQLite storage, designed for Raspberry Pi deployment.",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.0",
+    "multer": "^1.4.5-lts.1",
+    "sqlite": "^5.1.0",
+    "sqlite3": "^5.1.7"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/multer": "^1.4.11",
+    "@types/node": "^22.0.0",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.6.0"
+  }
+}

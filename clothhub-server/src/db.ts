@@ -1,0 +1,78 @@
+import path from 'path'
+import fs from 'fs'
+import sqlite3 from 'sqlite3'
+import { open, Database } from 'sqlite'
+
+const DATA_DIR = path.join(process.cwd(), 'data')
+const DB_FILE = path.join(DATA_DIR, 'clothhub.db')
+
+let dbPromise: Promise<Database<sqlite3.Database, sqlite3.Statement>> | null = null
+
+async function ensureDataDir() {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true })
+  }
+}
+
+export async function getDb() {
+  if (!dbPromise) {
+    await ensureDataDir()
+    dbPromise = open({
+      filename: DB_FILE,
+      driver: sqlite3.Database,
+    })
+    await initialize(await dbPromise)
+  }
+  return dbPromise
+}
+
+async function initialize(db: Database) {
+  await db.exec('PRAGMA foreign_keys = ON')
+
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS clothes (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      color TEXT,
+      seasons TEXT NOT NULL, -- JSON array
+      styleTags TEXT NOT NULL, -- JSON array
+      imageUrl TEXT,
+      notes TEXT,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS avatars (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      imageUrl TEXT NOT NULL,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS outfits (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT,
+      thumbnailUrl TEXT,
+      avatarId TEXT,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL,
+      FOREIGN KEY (avatarId) REFERENCES avatars(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS outfit_items (
+      outfitId TEXT NOT NULL,
+      clothingItemId TEXT NOT NULL,
+      x REAL NOT NULL,
+      y REAL NOT NULL,
+      scale REAL NOT NULL,
+      rotation REAL NOT NULL,
+      zIndex INTEGER NOT NULL,
+      PRIMARY KEY (outfitId, clothingItemId),
+      FOREIGN KEY (outfitId) REFERENCES outfits(id) ON DELETE CASCADE,
+      FOREIGN KEY (clothingItemId) REFERENCES clothes(id) ON DELETE CASCADE
+    );
+  `)
+}

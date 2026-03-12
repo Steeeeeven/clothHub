@@ -1,0 +1,17 @@
+{
+  "name": "clothhub-monorepo",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "concurrently \"cd clothhub-server && npm run dev\" \"cd clothhub-ui && npm run dev\"",
+    "dev:server": "cd clothhub-server && npm run dev",
+    "dev:ui": "cd clothhub-ui && npm run dev",
+    "build": "npm run build:server && npm run build:ui",
+    "build:server": "cd clothhub-server && npm run build",
+    "build:ui": "cd clothhub-ui && npm run build",
+    "start:server": "cd clothhub-server && npm start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
