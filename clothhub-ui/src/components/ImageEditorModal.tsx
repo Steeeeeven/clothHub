@@ -34,6 +34,7 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
 
   const isDrawingRef = useRef(false)
   const lastPointRef = useRef<Point | null>(null)
+  const [hoverPoint, setHoverPoint] = useState<Point | null>(null)
 
   const [cropRect, setCropRect] = useState<CropRect | null>(null)
   const [isCropping, setIsCropping] = useState(false)
@@ -101,6 +102,9 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
     setUndoStack((prev) => {
       if (!imageData || prev.length === 0) return prev
       const last = prev[prev.length - 1]
+      // 恢复上一个快照时，同时恢复画布尺寸，保证撤销裁剪后画面大小也回到之前状态
+      setWorkingWidth(last.width)
+      setWorkingHeight(last.height)
       setImageData(
         new ImageData(
           new Uint8ClampedArray(last.data),
@@ -112,11 +116,17 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
     })
   }
 
-  function getCanvasPoint(evt: React.MouseEvent<HTMLCanvasElement, MouseEvent>): Point | null {
+  function getCanvasPoint(evt: React.MouseEvent<HTMLElement, MouseEvent>): Point | null {
     if (!canvasRef.current) return null
     const rect = canvasRef.current.getBoundingClientRect()
-    const x = ((evt.clientX - rect.left) / rect.width) * workingWidth
-    const y = ((evt.clientY - rect.top) / rect.height) * workingHeight
+    if (rect.width === 0 || rect.height === 0) return null
+    let x = ((evt.clientX - rect.left) / rect.width) * workingWidth
+    let y = ((evt.clientY - rect.top) / rect.height) * workingHeight
+    if (Number.isNaN(x) || Number.isNaN(y)) return null
+    if (x < 0) x = 0
+    if (x > workingWidth) x = workingWidth
+    if (y < 0) y = 0
+    if (y > workingHeight) y = workingHeight
     return { x, y }
   }
 
@@ -142,7 +152,7 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
   }
 
   function handleCanvasMouseDown(
-    evt: React.MouseEvent<HTMLCanvasElement, MouseEvent>,
+    evt: React.MouseEvent<HTMLElement, MouseEvent>,
   ) {
     if (!imageData) return
     const p = getCanvasPoint(evt)
@@ -170,11 +180,15 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
   }
 
   function handleCanvasMouseMove(
-    evt: React.MouseEvent<HTMLCanvasElement, MouseEvent>,
+    evt: React.MouseEvent<HTMLElement, MouseEvent>,
   ) {
-    if (!imageData || !isDrawingRef.current) return
     const p = getCanvasPoint(evt)
-    if (!p) return
+    if (tool === 'erase' && p) {
+      setHoverPoint(p)
+    } else if (tool === 'erase') {
+      setHoverPoint(null)
+    }
+    if (!imageData || !isDrawingRef.current || !p) return
 
     if (tool === 'erase') {
       const last = lastPointRef.current
@@ -214,6 +228,7 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
     isDrawingRef.current = false
     lastPointRef.current = null
     cropStartRef.current = null
+    setHoverPoint(null)
   }
 
   function applyCrop() {
@@ -380,23 +395,62 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
               backgroundSize: '18px 18px',
               overflow: 'auto',
             }}
+            onMouseDown={handleCanvasMouseDown}
+            onMouseMove={handleCanvasMouseMove}
+            onMouseUp={handleCanvasMouseUp}
+            onMouseLeave={handleCanvasMouseUp}
           >
-            <canvas
-              ref={canvasRef}
+            <div
               style={{
+                position: 'relative',
+                display: 'inline-block',
                 maxWidth: '100%',
                 maxHeight: '100%',
-                imageRendering: 'crisp-edges',
-                cursor: tool === 'erase' ? 'crosshair' : tool === 'crop' ? 'crosshair' : 'pointer',
               }}
-              onMouseDown={handleCanvasMouseDown}
-              onMouseMove={handleCanvasMouseMove}
-              onMouseUp={handleCanvasMouseUp}
-              onMouseLeave={handleCanvasMouseUp}
-            />
-            {tool === 'crop' && cropRect && (
-              <div />
-            )}
+            >
+              <canvas
+                ref={canvasRef}
+                style={{
+                  display: 'block',
+                  maxWidth: '100%',
+                  maxHeight: '100%',
+                  imageRendering: 'crisp-edges',
+                  cursor: tool === 'erase' ? 'none' : tool === 'crop' ? 'crosshair' : 'pointer',
+                }}
+              />
+              {tool === 'erase' && hoverPoint && workingWidth > 0 && workingHeight > 0 && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: `${(hoverPoint.x / workingWidth) * 100}%`,
+                    top: `${(hoverPoint.y / workingHeight) * 100}%`,
+                    width: `${(brushSize * 2 / workingWidth) * 100}%`,
+                    height: `${(brushSize * 2 / workingHeight) * 100}%`,
+                    transform: 'translate(-50%, -50%)',
+                    borderRadius: '999px',
+                    border: '1px solid rgba(234,179,8,0.9)',
+                    boxSizing: 'border-box',
+                    pointerEvents: 'none',
+                  }}
+                />
+              )}
+              {tool === 'crop' && cropRect && workingWidth > 0 && workingHeight > 0 && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: `${(cropRect.x / workingWidth) * 100}%`,
+                    top: `${(cropRect.y / workingHeight) * 100}%`,
+                    width: `${(cropRect.w / workingWidth) * 100}%`,
+                    height: `${(cropRect.h / workingHeight) * 100}%`,
+                    borderRadius: 4,
+                    border: '2px dashed rgba(59,130,246,0.9)',
+                    backgroundColor: 'rgba(59,130,246,0.12)',
+                    pointerEvents: 'none',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              )}
+            </div>
           </div>
           <div
             style={{
@@ -413,6 +467,7 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
                 onClick={() => {
                   setTool('erase')
                   setIsCropping(false)
+                  setHoverPoint(null)
                 }}
                 style={{
                   padding: '4px 10px',
@@ -430,6 +485,7 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
                 onClick={() => {
                   setTool('crop')
                   setIsCropping(true)
+                  setHoverPoint(null)
                 }}
                 style={{
                   padding: '4px 10px',
@@ -447,6 +503,7 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
                 onClick={() => {
                   setTool('magic')
                   setIsCropping(false)
+                  setHoverPoint(null)
                 }}
                 style={{
                   padding: '4px 10px',
