@@ -1,6 +1,7 @@
 import { useState, useEffect, ChangeEvent, FormEvent } from 'react'
 import type { ClothingItem, ClothingCategory, Season } from '../types'
 import { imageUrlFor } from '../api'
+import { ImageEditorModal } from './ImageEditorModal'
 
 interface ClothingFormProps {
   initial?: ClothingItem | null
@@ -44,6 +45,8 @@ const defaultState: FormState = {
 
 export function ClothingForm({ initial, onSubmit, onCancel }: ClothingFormProps) {
   const [form, setForm] = useState<FormState>(defaultState)
+  const [editorSource, setEditorSource] = useState<string | null>(null)
+  const [isEditorOpen, setIsEditorOpen] = useState(false)
 
   useEffect(() => {
     if (initial) {
@@ -81,7 +84,8 @@ export function ClothingForm({ initial, onSubmit, onCancel }: ClothingFormProps)
     const reader = new FileReader()
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        setForm((prev) => ({ ...prev, imageUrl: reader.result }))
+        setEditorSource(reader.result)
+        setIsEditorOpen(true)
       }
     }
     reader.readAsDataURL(file)
@@ -106,7 +110,19 @@ export function ClothingForm({ initial, onSubmit, onCancel }: ClothingFormProps)
   }
 
   return (
-    <form className="panel" onSubmit={handleSubmit}>
+    <>
+      <ImageEditorModal
+        isOpen={isEditorOpen}
+        source={editorSource}
+        onConfirm={(editedUrl) => {
+          setForm((prev) => ({ ...prev, imageUrl: editedUrl }))
+          setIsEditorOpen(false)
+        }}
+        onCancel={() => {
+          setIsEditorOpen(false)
+        }}
+      />
+      <form className="panel" onSubmit={handleSubmit}>
       <h2>{initial ? '编辑衣物' : '新增衣物'}</h2>
       <label className="field">
         <span>名称</span>
@@ -184,6 +200,7 @@ export function ClothingForm({ initial, onSubmit, onCancel }: ClothingFormProps)
         </button>
       </div>
     </form>
+    </>
   )
 }
 
