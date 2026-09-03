@@ -176,4 +176,40 @@ describe('ClothHub API', () => {
     const deleted = await request(app).delete('/api/clothes/trousers-test?confirmOutfitImpact=true')
     expect(deleted.status).toBe(204)
   })
+
+  it('tracks family ownership and storage details without losing unassigned records when a member is removed', async () => {
+    const member = await request(app).post('/api/members').send({ name: '小明' })
+    expect(member.status).toBe(201)
+
+    const clothing = await request(app).post('/api/clothes').send({
+      id: 'stored-shirt',
+      name: '换季衬衫',
+      category: 'TOP',
+      seasons: ['AUTUMN'],
+      styleTags: [],
+      memberId: member.body.id,
+      storageStatus: 'STORED',
+      storageLocation: '主卧衣柜 / 收纳箱 A',
+    })
+    expect(clothing.status).toBe(201)
+    expect(clothing.body).toMatchObject({
+      memberId: member.body.id,
+      storageStatus: 'STORED',
+      storageLocation: '主卧衣柜 / 收纳箱 A',
+    })
+
+    const outfit = await request(app).post('/api/outfits').send({
+      id: 'member-outfit',
+      name: '成员套装',
+      memberId: member.body.id,
+      items: [],
+    })
+    expect(outfit.status).toBe(201)
+
+    await request(app).delete(`/api/members/${member.body.id}`).expect(204)
+    const clothes = await request(app).get('/api/clothes')
+    expect(clothes.body.find((item: { id: string }) => item.id === 'stored-shirt').memberId).toBeUndefined()
+    const reloadedOutfit = await request(app).get('/api/outfits/member-outfit')
+    expect(reloadedOutfit.body.memberId).toBeUndefined()
+  })
 })

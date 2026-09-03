@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
-import type { ClothingItem, ClothingCategory, Season } from '../types'
+import type { ClothingItem, ClothingCategory, ClothingStorageStatus, FamilyMember, Season } from '../types'
 import { imageUrlFor } from '../api'
 import { ImageEditorModal } from './ImageEditorModal'
 
 interface ClothingFormProps {
   initial?: ClothingItem | null
+  members: FamilyMember[]
+  defaultMemberId?: string | null
   onSubmit: (item: Omit<ClothingItem, 'id' | 'createdAt' | 'updatedAt'>) => void
   onCancel: () => void
 }
@@ -32,6 +34,9 @@ interface FormState {
   styleTagsText: string
   notes: string
   imageUrl?: string
+  memberId: string
+  storageStatus: ClothingStorageStatus
+  storageLocation: string
 }
 
 const defaultState: FormState = {
@@ -42,10 +47,13 @@ const defaultState: FormState = {
   styleTagsText: '',
   notes: '',
   imageUrl: undefined,
+  memberId: '',
+  storageStatus: 'ACTIVE',
+  storageLocation: '',
 }
 
-function getInitialState(initial: ClothingItem | null | undefined): FormState {
-  if (!initial) return defaultState
+function getInitialState(initial: ClothingItem | null | undefined, defaultMemberId?: string | null): FormState {
+  if (!initial) return { ...defaultState, memberId: defaultMemberId ?? '' }
   return {
     name: initial.name,
     category: initial.category,
@@ -54,11 +62,14 @@ function getInitialState(initial: ClothingItem | null | undefined): FormState {
     styleTagsText: initial.styleTags.join(' '),
     notes: initial.notes ?? '',
     imageUrl: initial.imageUrl,
+    memberId: initial.memberId ?? '',
+    storageStatus: initial.storageStatus,
+    storageLocation: initial.storageLocation ?? '',
   }
 }
 
-export function ClothingForm({ initial, onSubmit, onCancel }: ClothingFormProps) {
-  const [form, setForm] = useState<FormState>(() => getInitialState(initial))
+export function ClothingForm({ initial, members, defaultMemberId, onSubmit, onCancel }: ClothingFormProps) {
+  const [form, setForm] = useState<FormState>(() => getInitialState(initial, defaultMemberId))
   const [editorSource, setEditorSource] = useState<string | null>(null)
   const [isEditorOpen, setIsEditorOpen] = useState(false)
 
@@ -104,6 +115,9 @@ export function ClothingForm({ initial, onSubmit, onCancel }: ClothingFormProps)
       styleTags,
       notes: form.notes.trim() || undefined,
       imageUrl: form.imageUrl,
+      memberId: form.memberId || undefined,
+      storageStatus: form.storageStatus,
+      storageLocation: form.storageLocation.trim() || undefined,
     })
   }
 
@@ -180,6 +194,37 @@ export function ClothingForm({ initial, onSubmit, onCancel }: ClothingFormProps)
           value={form.notes}
           onChange={(e) => handleChange('notes', e.target.value)}
           rows={3}
+        />
+      </label>
+      <label className="field">
+        <span>所属成员</span>
+        <select value={form.memberId} onChange={(e) => handleChange('memberId', e.target.value)}>
+          <option value="">未分配成员</option>
+          {members.map((member) => (
+            <option key={member.id} value={member.id}>{member.name}</option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>当前状态</span>
+        <select
+          value={form.storageStatus}
+          onChange={(e) => handleChange('storageStatus', e.target.value as ClothingStorageStatus)}
+        >
+          <option value="ACTIVE">可穿</option>
+          <option value="STORED">换季收纳</option>
+          <option value="LAUNDRY">待清洗</option>
+          <option value="REPAIR">待维修</option>
+          <option value="RETIRED">已淘汰</option>
+          <option value="DONATED">已捐赠</option>
+        </select>
+      </label>
+      <label className="field">
+        <span>收纳位置</span>
+        <input
+          value={form.storageLocation}
+          onChange={(e) => handleChange('storageLocation', e.target.value)}
+          placeholder="例如：主卧衣柜 / 收纳箱 A"
         />
       </label>
       <label className="field">

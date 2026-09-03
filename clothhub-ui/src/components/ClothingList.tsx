@@ -1,6 +1,6 @@
 import type { ClothingItem, ClothingCategory, Season } from '../types'
 import { imageUrlFor } from '../api'
-import { categoryLabels, seasonLabels } from '../labels'
+import { categoryLabels, seasonLabels, storageStatusLabels } from '../labels'
 
 interface ClothingListProps {
   items: ClothingItem[]
@@ -104,6 +104,7 @@ export function ClothingList({
               <div className="card-title">{it.name}</div>
               <div className="card-meta">
                 <span>{categoryLabels[it.category]}</span>
+                <span>{storageStatusLabels[it.storageStatus]}</span>
                 {it.color && <span>{it.color}</span>}
                 {it.seasons.length > 0 && (
                     <span>{it.seasons.map((season) => seasonLabels[season]).join('/')}</span>
@@ -119,6 +120,7 @@ export function ClothingList({
                 </div>
               )}
               {it.notes && <div className="card-notes">{it.notes}</div>}
+              {it.storageLocation && <div className="card-notes">位置：{it.storageLocation}</div>}
             </div>
             <div className="card-actions">
               <button type="button" onClick={() => onEdit(it)}>

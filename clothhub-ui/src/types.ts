@@ -2,6 +2,16 @@ export type ClothingCategory = 'TOP' | 'BOTTOM' | 'SHOES' | 'HAT'
 
 export type Season = 'SPRING' | 'SUMMER' | 'AUTUMN' | 'WINTER'
 
+export type ClothingStorageStatus = 'ACTIVE' | 'STORED' | 'LAUNDRY' | 'REPAIR' | 'RETIRED' | 'DONATED'
+
+export interface FamilyMember {
+  id: string
+  name: string
+  avatarId?: string
+  createdAt: string
+  updatedAt: string
+}
+
 export interface ClothingItem {
   id: string
   name: string
@@ -11,6 +21,9 @@ export interface ClothingItem {
   styleTags: string[]
   imageUrl?: string
   notes?: string
+  memberId?: string
+  storageStatus: ClothingStorageStatus
+  storageLocation?: string
   createdAt: string
   updatedAt: string
 }
@@ -30,6 +43,7 @@ export interface Outfit {
   description?: string
   thumbnailUrl?: string
   avatarId?: string
+  memberId?: string
   createdAt: string
   updatedAt: string
   items: OutfitItemPlacement[]
@@ -49,5 +63,4 @@ export interface CanvasDraft {
   currentOutfitId: string | null
   currentOutfitItems: OutfitItemPlacement[]
 }
-
 

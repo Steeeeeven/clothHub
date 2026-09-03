@@ -5,6 +5,7 @@ import { getUploadsDir } from './upload'
 import avatarsRouter from './routes/avatars'
 import clothesRouter from './routes/clothes'
 import outfitsRouter from './routes/outfits'
+import membersRouter from './routes/members'
 
 /**
  * Creates the HTTP application without binding a network port.
@@ -21,6 +22,7 @@ export function createApp() {
   app.use('/api/clothes', clothesRouter)
   app.use('/api/avatars', avatarsRouter)
   app.use('/api/outfits', outfitsRouter)
+  app.use('/api/members', membersRouter)
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true })

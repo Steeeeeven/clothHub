@@ -1,9 +1,10 @@
 import './App.css'
 import { useEffect, useRef, useState } from 'react'
 import type { DragEvent, MouseEvent } from 'react'
-import type { Avatar, ClothingItem, ClothingCategory, Season, Outfit, OutfitItemPlacement } from './types'
+import type { Avatar, ClothingItem, ClothingCategory, FamilyMember, Season, Outfit, OutfitItemPlacement } from './types'
 import { ClothingForm } from './components/ClothingForm'
 import { ClothingList } from './components/ClothingList'
+import { ImageEditorModal } from './components/ImageEditorModal'
 import { loadCanvasDraft, saveCanvasDraft } from './storage'
 import {
   getClothes,
@@ -17,10 +18,14 @@ import {
   updateOutfit,
   deleteOutfit,
   getClothingImpact,
+  createMember,
+  deleteMember,
+  getMembers,
+  updateMember,
   imageUrlFor,
 } from './api'
 
-type Page = 'CLOTHES' | 'OUTFIT_CANVAS' | 'OUTFITS'
+type Page = 'CLOTHES' | 'OUTFIT_CANVAS' | 'OUTFITS' | 'MEMBERS'
 
 function createId() {
   return Math.random().toString(36).slice(2) + Date.now().toString(36)
@@ -31,6 +36,8 @@ function App() {
   const [clothes, setClothes] = useState<ClothingItem[]>([])
   const [outfits, setOutfits] = useState<Outfit[]>([])
   const [avatars, setAvatars] = useState<Avatar[]>([])
+  const [members, setMembers] = useState<FamilyMember[]>([])
+  const [currentMemberId, setCurrentMemberId] = useState<string | null>(null)
   const [editing, setEditing] = useState<ClothingItem | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -45,9 +52,13 @@ function App() {
   const [currentOutfitId, setCurrentOutfitId] = useState<string | null>(null)
   const [currentAvatarId, setCurrentAvatarId] = useState<string | null>(null)
   const [draggingId, setDraggingId] = useState<string | null>(null)
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
+  const [selectedClothingItemId, setSelectedClothingItemId] = useState<string | null>(null)
+  const [canvasHistory, setCanvasHistory] = useState<OutfitItemPlacement[][]>([])
+  const [canvasRedo, setCanvasRedo] = useState<OutfitItemPlacement[][]>([])
   const canvasRef = useRef<HTMLDivElement | null>(null)
   const avatarInputRef = useRef<HTMLInputElement | null>(null)
+  const [avatarEditorSource, setAvatarEditorSource] = useState<string | null>(null)
+  const [avatarFileName, setAvatarFileName] = useState('头像')
 
   useEffect(() => {
     const handleWindowMouseUp = () => {
@@ -64,15 +75,20 @@ function App() {
     let cancelled = false
     async function loadInitialData() {
       try {
-        const [loadedClothes, loadedOutfits, loadedAvatars] = await Promise.all([
+        const [loadedClothes, loadedOutfits, loadedAvatars, loadedMembers] = await Promise.all([
           getClothes(),
           getOutfits(),
           getAvatars(),
+          getMembers(),
         ])
         if (cancelled) return
         setClothes(loadedClothes)
         setOutfits(loadedOutfits)
         setAvatars(loadedAvatars)
+        setMembers(loadedMembers)
+        setCurrentMemberId((previous) => previous && loadedMembers.some((member) => member.id === previous)
+          ? previous
+          : loadedMembers[0]?.id ?? null)
         const draft = loadCanvasDraft()
         if (draft) {
           const validItemIds = new Set(loadedClothes.map((c) => c.id))
@@ -145,6 +161,12 @@ function App() {
   }
 
   function handleAddToCanvasFromList(item: ClothingItem) {
+    const alreadyPlaced = currentOutfitItems.some((placement) => placement.clothingItemId === item.id)
+    if (alreadyPlaced) {
+      setSelectedClothingItemId(item.id)
+      setPage('OUTFIT_CANVAS')
+      return
+    }
     // 在人物画布中间附近生成一个默认摆放
     const placement: OutfitItemPlacement = {
       clothingItemId: item.id,
@@ -154,8 +176,8 @@ function App() {
       rotation: 0,
       zIndex: currentOutfitItems.length + 1,
     }
-    setCurrentOutfitItems((prev) => [...prev, placement])
-    setSelectedIndex(currentOutfitItems.length)
+    replaceCanvasItems((prev) => [...prev, placement])
+    setSelectedClothingItemId(item.id)
     setPage('OUTFIT_CANVAS')
   }
 
@@ -163,6 +185,10 @@ function App() {
     const id = e.dataTransfer.getData('text/plain')
     const item = clothes.find((c) => c.id === id)
     if (!item) return
+    if (currentOutfitItems.some((placement) => placement.clothingItemId === id)) {
+      setSelectedClothingItemId(id)
+      return
+    }
     const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect()
     const x = (e.clientX - rect.left) / rect.width
     const y = (e.clientY - rect.top) / rect.height
@@ -174,7 +200,8 @@ function App() {
       rotation: 0,
       zIndex: currentOutfitItems.length + 1,
     }
-    setCurrentOutfitItems((prev) => [...prev, placement])
+    replaceCanvasItems((prev) => [...prev, placement])
+    setSelectedClothingItemId(id)
   }
 
   function handleCanvasMouseMove(e: MouseEvent<HTMLDivElement>) {
@@ -187,10 +214,48 @@ function App() {
     const x = (e.clientX - rect.left) / rect.width
     const y = (e.clientY - rect.top) / rect.height
     setCurrentOutfitItems((prev) =>
-      prev.map((p, index) =>
-        index.toString() === draggingId ? { ...p, x, y } : p,
+      prev.map((p) =>
+        p.clothingItemId === draggingId ? { ...p, x, y } : p,
       ),
     )
+  }
+
+  function replaceCanvasItems(updater: (items: OutfitItemPlacement[]) => OutfitItemPlacement[]) {
+    setCurrentOutfitItems((previous) => {
+      const next = updater(previous)
+      if (next !== previous) {
+        setCanvasHistory((history) => [...history, previous].slice(-30))
+        setCanvasRedo([])
+      }
+      return next
+    })
+  }
+
+  function recordCanvasSnapshot() {
+    setCanvasHistory((history) => [...history, currentOutfitItems].slice(-30))
+    setCanvasRedo([])
+  }
+
+  function undoCanvasChange() {
+    setCanvasHistory((history) => {
+      const previous = history.at(-1)
+      if (!previous) return history
+      setCanvasRedo((redo) => [...redo, currentOutfitItems].slice(-30))
+      setCurrentOutfitItems(previous)
+      setSelectedClothingItemId(null)
+      return history.slice(0, -1)
+    })
+  }
+
+  function redoCanvasChange() {
+    setCanvasRedo((redo) => {
+      const next = redo.at(-1)
+      if (!next) return redo
+      setCanvasHistory((history) => [...history, currentOutfitItems].slice(-30))
+      setCurrentOutfitItems(next)
+      setSelectedClothingItemId(null)
+      return redo.slice(0, -1)
+    })
   }
 
   function handleCanvasMouseUp() {
@@ -198,41 +263,71 @@ function App() {
   }
 
   function handleCanvasBackgroundClick() {
-    setSelectedIndex(null)
+    setSelectedClothingItemId(null)
   }
 
   function updateSelectedItem(patch: Partial<OutfitItemPlacement>) {
-    setCurrentOutfitItems((prev) => {
-      if (selectedIndex == null || selectedIndex < 0 || selectedIndex >= prev.length) {
+    replaceCanvasItems((prev) => {
+      if (!selectedClothingItemId) {
         return prev
       }
-      return prev.map((item, index) =>
-        index === selectedIndex ? { ...item, ...patch } : item,
+      return prev.map((item) =>
+        item.clothingItemId === selectedClothingItemId ? { ...item, ...patch } : item,
       )
     })
   }
 
   function bringSelectedToFront() {
-    setCurrentOutfitItems((prev) => {
-      if (selectedIndex == null || selectedIndex < 0 || selectedIndex >= prev.length) {
+    replaceCanvasItems((prev) => {
+      if (!selectedClothingItemId) {
         return prev
       }
       const maxZ = prev.reduce((max, it) => (it.zIndex > max ? it.zIndex : max), 0)
-      return prev.map((item, index) =>
-        index === selectedIndex ? { ...item, zIndex: maxZ + 1 } : item,
+      return prev.map((item) =>
+        item.clothingItemId === selectedClothingItemId ? { ...item, zIndex: maxZ + 1 } : item,
       )
     })
   }
 
-  async function handleSaveOutfit() {
-    const name = window.prompt('请输入套装名称', '新套装')
+  function moveSelectedLayer(direction: -1 | 1) {
+    if (!selectedClothingItemId) return
+    replaceCanvasItems((items) => {
+      const ordered = [...items].sort((a, b) => a.zIndex - b.zIndex)
+      const currentIndex = ordered.findIndex((item) => item.clothingItemId === selectedClothingItemId)
+      const targetIndex = currentIndex + direction
+      if (currentIndex < 0 || targetIndex < 0 || targetIndex >= ordered.length) return items
+      const current = ordered[currentIndex]
+      const target = ordered[targetIndex]
+      return items.map((item) => {
+        if (item.clothingItemId === current.clothingItemId) return { ...item, zIndex: target.zIndex }
+        if (item.clothingItemId === target.clothingItemId) return { ...item, zIndex: current.zIndex }
+        return item
+      })
+    })
+  }
+
+  function sendSelectedToBack() {
+    if (!selectedClothingItemId) return
+    replaceCanvasItems((items) => {
+      const minZ = items.reduce((minimum, item) => Math.min(minimum, item.zIndex), 0)
+      return items.map((item) => item.clothingItemId === selectedClothingItemId ? { ...item, zIndex: minZ - 1 } : item)
+    })
+  }
+
+  async function handleSaveOutfit(saveAsNew = false) {
+    const existing = currentOutfitId ? outfits.find((outfit) => outfit.id === currentOutfitId) : undefined
+    const name = window.prompt('请输入套装名称', saveAsNew || !existing ? '新套装' : existing.name)
     if (!name) return
+    const description = window.prompt('套装说明（可留空）', saveAsNew || !existing ? '' : existing.description ?? '')
+    if (description === null) return
     try {
-      if (currentOutfitId) {
+      if (currentOutfitId && !saveAsNew) {
         const updated = await updateOutfit(currentOutfitId, {
           name,
+          description,
           items: currentOutfitItems,
           avatarId: currentAvatarId ?? undefined,
+          memberId: currentMemberId ?? undefined,
         })
         setOutfits((prev) =>
           prev.map((o) => (o.id === currentOutfitId ? updated : o)),
@@ -241,8 +336,9 @@ function App() {
         const outfit = await createOutfit({
           id: createId(),
           name,
-          description: '',
+          description,
           avatarId: currentAvatarId ?? undefined,
+          memberId: currentMemberId ?? undefined,
           items: currentOutfitItems,
         })
         setOutfits((prev) => [outfit, ...prev])
@@ -258,6 +354,7 @@ function App() {
     setCurrentOutfitId(o.id)
     setCurrentOutfitItems(o.items)
     setCurrentAvatarId(o.avatarId ?? null)
+    setCurrentMemberId(o.memberId ?? null)
     setPage('OUTFIT_CANVAS')
   }
 
@@ -274,6 +371,53 @@ function App() {
       alert(e instanceof Error ? e.message : '删除套装失败')
     }
   }
+
+  async function handleCreateMember() {
+    const name = window.prompt('请输入家庭成员名称')?.trim()
+    if (!name) return
+    try {
+      const member = await createMember({ name })
+      setMembers((previous) => [...previous, member])
+      setCurrentMemberId(member.id)
+    } catch (error) {
+      alert(error instanceof Error ? error.message : '新增家庭成员失败')
+    }
+  }
+
+  async function handleEditMember(member: FamilyMember) {
+    const name = window.prompt('修改家庭成员名称', member.name)?.trim()
+    if (!name || name === member.name) return
+    try {
+      const updated = await updateMember(member.id, { name, avatarId: member.avatarId })
+      setMembers((previous) => previous.map((item) => item.id === member.id ? updated : item))
+    } catch (error) {
+      alert(error instanceof Error ? error.message : '修改家庭成员失败')
+    }
+  }
+
+  async function handleDeleteMember(member: FamilyMember) {
+    if (!window.confirm(`确定删除家庭成员「${member.name}」吗？衣物和套装不会删除，但会变为未分配。`)) return
+    try {
+      await deleteMember(member.id)
+      setMembers((previous) => previous.filter((item) => item.id !== member.id))
+      if (currentMemberId === member.id) setCurrentMemberId(null)
+      setClothes((previous) => previous.map((item) => item.memberId === member.id ? { ...item, memberId: undefined } : item))
+      setOutfits((previous) => previous.map((item) => item.memberId === member.id ? { ...item, memberId: undefined } : item))
+    } catch (error) {
+      alert(error instanceof Error ? error.message : '删除家庭成员失败')
+    }
+  }
+
+  const visibleClothes = currentMemberId
+    ? clothes.filter((item) => item.memberId === currentMemberId)
+    : clothes
+  const canvasClothes = visibleClothes.filter((item) => item.storageStatus === 'ACTIVE')
+  const visibleOutfits = currentMemberId
+    ? outfits.filter((outfit) => outfit.memberId === currentMemberId)
+    : outfits
+  const selectedItem = selectedClothingItemId
+    ? currentOutfitItems.find((item) => item.clothingItemId === selectedClothingItemId)
+    : undefined
 
   return (
     <div className="app-root">
@@ -301,8 +445,57 @@ function App() {
           >
             套装列表
           </button>
+          <button
+            type="button"
+            className={page === 'MEMBERS' ? 'nav-btn nav-btn-active' : 'nav-btn'}
+            onClick={() => setPage('MEMBERS')}
+          >
+            家庭成员
+          </button>
+          <select
+            aria-label="当前家庭成员"
+            value={currentMemberId ?? ''}
+            onChange={(event) => {
+              const memberId = event.target.value || null
+              setCurrentMemberId(memberId)
+              setCurrentAvatarId(members.find((member) => member.id === memberId)?.avatarId ?? null)
+            }}
+          >
+            <option value="">全部成员</option>
+            {members.map((member) => (
+              <option key={member.id} value={member.id}>{member.name}</option>
+            ))}
+          </select>
         </nav>
       </header>
+
+      <ImageEditorModal
+        isOpen={avatarEditorSource !== null}
+        source={avatarEditorSource}
+        onConfirm={async (imageUrl) => {
+          try {
+            const avatar = await createAvatar({ name: avatarFileName, imageUrl })
+            setAvatars((previous) => [avatar, ...previous])
+            setCurrentAvatarId(avatar.id)
+            if (currentMemberId) {
+              const member = members.find((item) => item.id === currentMemberId)
+              if (member) {
+                const updated = await updateMember(member.id, { name: member.name, avatarId: avatar.id })
+                setMembers((previous) => previous.map((item) => item.id === member.id ? updated : item))
+              }
+            }
+          } catch (error) {
+            alert(error instanceof Error ? error.message : '上传头像失败')
+          } finally {
+            setAvatarEditorSource(null)
+            if (avatarInputRef.current) avatarInputRef.current.value = ''
+          }
+        }}
+        onCancel={() => {
+          setAvatarEditorSource(null)
+          if (avatarInputRef.current) avatarInputRef.current.value = ''
+        }}
+      />
 
       <main className="app-main">
         {loading && (
@@ -325,7 +518,7 @@ function App() {
           <div className="layout-two-columns">
             <div className="left-column">
               <ClothingList
-                items={clothes}
+                items={visibleClothes}
                 onEdit={(item) => {
                   setEditing(item)
                   setShowForm(true)
@@ -344,6 +537,8 @@ function App() {
                 <ClothingForm
                   key={editing?.id ?? 'new'}
                   initial={editing}
+                  members={members}
+                  defaultMemberId={currentMemberId}
                   onSubmit={handleCreateOrUpdate}
                   onCancel={() => {
                     setShowForm(false)
@@ -375,7 +570,7 @@ function App() {
               <div className="panel">
                 <h2>可用衣物（拖拽到右侧人物区域）</h2>
                 <div className="grid">
-                  {clothes.map((it) => (
+                  {canvasClothes.map((it) => (
                     <div
                       key={it.id}
                       className="card-item draggable-card"
@@ -393,7 +588,7 @@ function App() {
                       </div>
                     </div>
                   ))}
-                  {clothes.length === 0 && (
+                  {canvasClothes.length === 0 && (
                     <div className="empty">请先在“衣物管理”中添加衣物</div>
                   )}
                 </div>
@@ -410,23 +605,14 @@ function App() {
                       type="file"
                       accept="image/*"
                       style={{ display: 'none' }}
-                      onChange={async (e) => {
+                      onChange={(e) => {
                         const file = e.target.files?.[0]
                         if (!file) return
                         const reader = new FileReader()
-                        reader.onload = async () => {
+                        reader.onload = () => {
                           if (typeof reader.result !== 'string') return
-                          try {
-                            const avatar = await createAvatar({
-                              name: file.name,
-                              imageUrl: reader.result,
-                            })
-                            setAvatars((prev) => [avatar, ...prev])
-                            setCurrentAvatarId(avatar.id)
-                          } catch (err) {
-                            alert(err instanceof Error ? err.message : '上传头像失败')
-                          }
-                          (e.target as HTMLInputElement).value = ''
+                          setAvatarFileName(file.name)
+                          setAvatarEditorSource(reader.result)
                         }
                         reader.readAsDataURL(file)
                       }}
@@ -455,7 +641,7 @@ function App() {
                     </select>
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: 12, alignItems: 'stretch', marginTop: 8 }}>
+                <div className="outfit-editor" style={{ display: 'flex', gap: 12, alignItems: 'stretch', marginTop: 8 }}>
                   <div style={{ flex: '1 1 auto' }}>
                     <div
                       className="canvas"
@@ -483,12 +669,12 @@ function App() {
                           <div className="avatar-placeholder">人物头像</div>
                         )}
                       </div>
-                      {currentOutfitItems.map((p, index) => {
+                      {currentOutfitItems.map((p) => {
                         const item = clothes.find((c) => c.id === p.clothingItemId)
                         if (!item || !item.imageUrl) return null
                         return (
                           <img
-                            key={index}
+                            key={p.clothingItemId}
                             src={imageUrlFor(item.imageUrl)}
                             alt={item.name}
                             draggable={false}
@@ -503,19 +689,20 @@ function App() {
                               zIndex: p.zIndex,
                               cursor: 'move',
                               boxShadow:
-                                selectedIndex === index
+                                selectedClothingItemId === p.clothingItemId
                                   ? '0 0 0 2px rgba(234, 179, 8, 0.9)'
                                   : undefined,
                               borderRadius: '12px',
                             }}
                             onMouseDown={(ev) => {
                               ev.stopPropagation()
-                              setDraggingId(index.toString())
-                              setSelectedIndex(index)
+                              recordCanvasSnapshot()
+                              setDraggingId(p.clothingItemId)
+                              setSelectedClothingItemId(p.clothingItemId)
                             }}
                             onClick={(ev) => {
                               ev.stopPropagation()
-                              setSelectedIndex(index)
+                              setSelectedClothingItemId(p.clothingItemId)
                             }}
                           />
                         )
@@ -523,6 +710,7 @@ function App() {
                     </div>
                   </div>
                   <div
+                    className="outfit-controls"
                     style={{
                       width: 260,
                       flex: '0 0 auto',
@@ -533,21 +721,28 @@ function App() {
                     }}
                   >
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                      <button type="button" onClick={handleSaveOutfit} disabled={currentOutfitItems.length === 0}>
-                        保存为套装
+                      <button type="button" onClick={undoCanvasChange} disabled={canvasHistory.length === 0}>撤销</button>
+                      <button type="button" onClick={redoCanvasChange} disabled={canvasRedo.length === 0}>重做</button>
+                      <button type="button" onClick={() => handleSaveOutfit()} disabled={currentOutfitItems.length === 0}>
+                        {currentOutfitId ? '更新套装' : '保存为套装'}
                       </button>
+                      {currentOutfitId && (
+                        <button type="button" onClick={() => handleSaveOutfit(true)} disabled={currentOutfitItems.length === 0}>
+                          另存为新套装
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
                           setCurrentOutfitId(null)
-                          setCurrentOutfitItems([])
-                          setSelectedIndex(null)
+                          replaceCanvasItems(() => [])
+                          setSelectedClothingItemId(null)
                         }}
                       >
                         清空画布
                       </button>
                     </div>
-                    {selectedIndex != null && currentOutfitItems[selectedIndex] && (
+                    {selectedItem && (
                       <div
                         style={{
                           padding: 8,
@@ -568,7 +763,7 @@ function App() {
                               min={0.4}
                               max={2}
                               step={0.05}
-                              value={currentOutfitItems[selectedIndex].scale}
+                              value={selectedItem.scale}
                               onChange={(e) => updateSelectedItem({ scale: parseFloat(e.target.value) })}
                               style={{ flex: 1 }}
                             />
@@ -580,7 +775,7 @@ function App() {
                               min={-60}
                               max={60}
                               step={1}
-                              value={currentOutfitItems[selectedIndex].rotation}
+                              value={selectedItem.rotation}
                               onChange={(e) => updateSelectedItem({ rotation: parseFloat(e.target.value) })}
                               style={{ flex: 1 }}
                             />
@@ -593,16 +788,19 @@ function App() {
                             >
                               置于最上层
                             </button>
+                            <button type="button" onClick={() => moveSelectedLayer(1)} style={{ whiteSpace: 'nowrap' }}>上移一层</button>
+                            <button type="button" onClick={() => moveSelectedLayer(-1)} style={{ whiteSpace: 'nowrap' }}>下移一层</button>
+                            <button type="button" onClick={sendSelectedToBack} style={{ whiteSpace: 'nowrap' }}>置于最下层</button>
                             <button
                               type="button"
                               className="danger"
                               style={{ whiteSpace: 'nowrap' }}
                               onClick={() => {
-                                if (selectedIndex == null) return
-                                setCurrentOutfitItems((prev) =>
-                                  prev.filter((_, idx) => idx !== selectedIndex),
+                                if (!selectedClothingItemId) return
+                                replaceCanvasItems((prev) =>
+                                  prev.filter((item) => item.clothingItemId !== selectedClothingItemId),
                                 )
-                                setSelectedIndex(null)
+                                setSelectedClothingItemId(null)
                               }}
                             >
                               删除当前衣物
@@ -622,7 +820,7 @@ function App() {
           <div className="panel">
             <h2>套装列表</h2>
             <div className="grid">
-              {outfits.map((o) => (
+              {visibleOutfits.map((o) => (
                 <div key={o.id} className="card-item">
                   <div className="card-main">
                     <div className="card-title">{o.name}</div>
@@ -645,7 +843,39 @@ function App() {
                   </div>
                 </div>
               ))}
-              {outfits.length === 0 && <div className="empty">尚未保存任何套装</div>}
+              {visibleOutfits.length === 0 && <div className="empty">尚未保存任何套装</div>}
+            </div>
+          </div>
+        )}
+
+        {!loading && !loadError && page === 'MEMBERS' && (
+          <div className="panel">
+            <div className="actions" style={{ justifyContent: 'space-between' }}>
+              <h2 style={{ margin: 0 }}>家庭成员</h2>
+              <button type="button" onClick={handleCreateMember}>新增成员</button>
+            </div>
+            <p>衣物、套装和头像可归属到家庭成员。删除成员只会取消归属，不会删除衣物或套装。</p>
+            <div className="grid">
+              {members.map((member) => {
+                const avatar = member.avatarId ? avatars.find((item) => item.id === member.avatarId) : undefined
+                const clothingCount = clothes.filter((item) => item.memberId === member.id).length
+                const outfitCount = outfits.filter((item) => item.memberId === member.id).length
+                return (
+                  <div key={member.id} className="card-item">
+                    {avatar?.imageUrl && <img src={imageUrlFor(avatar.imageUrl)} alt={member.name} className="card-thumb" />}
+                    <div className="card-main">
+                      <div className="card-title">{member.name}</div>
+                      <div className="card-meta"><span>{clothingCount} 件衣物</span><span>{outfitCount} 套方案</span></div>
+                    </div>
+                    <div className="card-actions">
+                      <button type="button" onClick={() => setCurrentMemberId(member.id)}>查看衣橱</button>
+                      <button type="button" onClick={() => handleEditMember(member)}>改名</button>
+                      <button type="button" className="danger" onClick={() => handleDeleteMember(member)}>删除</button>
+                    </div>
+                  </div>
+                )
+              })}
+              {members.length === 0 && <div className="empty">先新增家庭成员，再为衣物和套装分配归属。</div>}
             </div>
           </div>
         )}

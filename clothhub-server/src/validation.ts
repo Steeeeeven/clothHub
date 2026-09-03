@@ -5,6 +5,13 @@ const optionalText = (maximum: number) => z.string().trim().max(maximum).optiona
 
 export const clothingCategorySchema = z.enum(['TOP', 'BOTTOM', 'SHOES', 'HAT'])
 export const seasonSchema = z.enum(['SPRING', 'SUMMER', 'AUTUMN', 'WINTER'])
+export const storageStatusSchema = z.enum(['ACTIVE', 'STORED', 'LAUNDRY', 'REPAIR', 'RETIRED', 'DONATED'])
+
+export const memberInputSchema = z.object({
+  id: idSchema.optional(),
+  name: z.string().trim().min(1, '成员名称不能为空').max(80),
+  avatarId: idSchema.optional().nullable(),
+}).strict()
 
 export const clothingInputSchema = z.object({
   id: idSchema.optional(),
@@ -15,6 +22,9 @@ export const clothingInputSchema = z.object({
   styleTags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
   imageUrl: z.string().max(14_000_000).optional(),
   notes: optionalText(1_000),
+  memberId: idSchema.optional().nullable(),
+  storageStatus: storageStatusSchema.default('ACTIVE'),
+  storageLocation: optionalText(120),
 }).strict()
 
 export const avatarInputSchema = z.object({
@@ -38,6 +48,7 @@ const outfitObjectSchema = z.object({
   description: optionalText(1_000),
   thumbnailUrl: z.string().max(14_000_000).optional(),
   avatarId: idSchema.optional().nullable(),
+  memberId: idSchema.optional().nullable(),
   items: z.array(placementSchema).max(100).default([]),
 }).strict()
 

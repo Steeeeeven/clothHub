@@ -1,4 +1,4 @@
-import type { Avatar, ClothingItem, Outfit, OutfitItemPlacement } from './types'
+import type { Avatar, ClothingItem, FamilyMember, Outfit, OutfitItemPlacement } from './types'
 
 const BASE = import.meta.env.VITE_API_URL ?? ''
 
@@ -35,6 +35,32 @@ export function imageUrlFor(url: string | undefined): string {
   if (!url) return ''
   if (url.startsWith('data:') || url.startsWith('http')) return url
   return BASE ? `${BASE.replace(/\/$/, '')}${url}` : url
+}
+
+// --- family members ---
+export async function getMembers(): Promise<FamilyMember[]> {
+  return request<FamilyMember[]>('/api/members')
+}
+
+export async function createMember(payload: { name: string; avatarId?: string }): Promise<FamilyMember> {
+  return request<FamilyMember>('/api/members', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function updateMember(
+  id: string,
+  payload: { name: string; avatarId?: string },
+): Promise<FamilyMember> {
+  return request<FamilyMember>(`/api/members/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function deleteMember(id: string): Promise<void> {
+  return request(`/api/members/${id}`, { method: 'DELETE' })
 }
 
 // --- clothes ---
@@ -104,6 +130,7 @@ export async function createOutfit(payload: {
   description?: string
   thumbnailUrl?: string
   avatarId?: string
+  memberId?: string
   items: OutfitItemPlacement[]
 }): Promise<Outfit> {
   return request<Outfit>('/api/outfits', {

@@ -321,4 +321,12 @@ button.danger:hover {
   .layout-two-columns {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .outfit-editor {
+    flex-direction: column;
+  }
+
+  .outfit-controls {
+    width: auto !important;
+  }
 }

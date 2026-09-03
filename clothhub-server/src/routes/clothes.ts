@@ -3,7 +3,7 @@ import { Router, type Request, type Response } from 'express'
 import { getDb } from '../db'
 import { errorResponse, HttpError } from '../errors'
 import { deleteImage, saveImage, stageImageDeletion, type StagedImageDeletion } from '../image-storage'
-import type { ClothingCategory, ClothingItem, Season } from '../models'
+import type { ClothingCategory, ClothingItem, ClothingStorageStatus, Season } from '../models'
 import { clothingInputSchema } from '../validation'
 
 const router = Router()
@@ -18,6 +18,9 @@ function toClothing(row: Record<string, unknown>): ClothingItem {
     styleTags: JSON.parse((row.styleTags as string) || '[]') as string[],
     imageUrl: (row.imageUrl as string) || undefined,
     notes: (row.notes as string) || undefined,
+    memberId: (row.memberId as string) || undefined,
+    storageStatus: ((row.storageStatus as ClothingStorageStatus) || 'ACTIVE'),
+    storageLocation: (row.storageLocation as string) || undefined,
     createdAt: row.createdAt as string,
     updatedAt: row.updatedAt as string,
   }
@@ -73,8 +76,8 @@ router.post('/', async (req: Request, res: Response) => {
     const now = new Date().toISOString()
     const db = await getDb()
     await db.run(
-      `INSERT INTO clothes (id, name, category, color, seasons, styleTags, imageUrl, notes, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO clothes (id, name, category, color, seasons, styleTags, imageUrl, notes, memberId, storageStatus, storageLocation, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       body.name,
       body.category,
@@ -83,6 +86,9 @@ router.post('/', async (req: Request, res: Response) => {
       JSON.stringify(body.styleTags),
       image.imageUrl ?? null,
       body.notes ?? null,
+      body.memberId ?? null,
+      body.storageStatus,
+      body.storageLocation ?? null,
       now,
       now,
     )
@@ -114,7 +120,7 @@ router.put('/:id', async (req: Request, res: Response) => {
     }
     const now = new Date().toISOString()
     await db.run(
-      `UPDATE clothes SET name = ?, category = ?, color = ?, seasons = ?, styleTags = ?, imageUrl = ?, notes = ?, updatedAt = ?
+      `UPDATE clothes SET name = ?, category = ?, color = ?, seasons = ?, styleTags = ?, imageUrl = ?, notes = ?, memberId = ?, storageStatus = ?, storageLocation = ?, updatedAt = ?
        WHERE id = ?`,
       body.name,
       body.category,
@@ -123,6 +129,9 @@ router.put('/:id', async (req: Request, res: Response) => {
       JSON.stringify(body.styleTags),
       finalImageUrl ?? null,
       body.notes ?? null,
+      body.memberId ?? null,
+      body.storageStatus,
+      body.storageLocation ?? null,
       now,
       req.params.id,
     )

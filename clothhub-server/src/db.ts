@@ -62,6 +62,15 @@ async function initialize(db: ClothHubDatabase) {
       updatedAt TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS members (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      avatarId TEXT,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL,
+      FOREIGN KEY (avatarId) REFERENCES avatars(id) ON DELETE SET NULL
+    );
+
     CREATE TABLE IF NOT EXISTS avatars (
       id TEXT PRIMARY KEY,
       name TEXT,
@@ -94,4 +103,15 @@ async function initialize(db: ClothHubDatabase) {
       FOREIGN KEY (clothingItemId) REFERENCES clothes(id) ON DELETE CASCADE
     );
   `)
+
+  await ensureColumn(db, 'clothes', 'memberId', 'TEXT')
+  await ensureColumn(db, 'clothes', 'storageStatus', "TEXT NOT NULL DEFAULT 'ACTIVE'")
+  await ensureColumn(db, 'clothes', 'storageLocation', 'TEXT')
+  await ensureColumn(db, 'outfits', 'memberId', 'TEXT')
+}
+
+async function ensureColumn(db: ClothHubDatabase, table: string, column: string, definition: string) {
+  const columns = await db.all(`PRAGMA table_info(${table})`) as { name: string }[]
+  if (columns.some((existing) => existing.name === column)) return
+  await db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
 }

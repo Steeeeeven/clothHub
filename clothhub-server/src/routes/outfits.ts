@@ -25,6 +25,7 @@ function toOutfit(row: Record<string, unknown>, items: OutfitItemPlacement[]): O
     description: (row.description as string) || undefined,
     thumbnailUrl: (row.thumbnailUrl as string) || undefined,
     avatarId: (row.avatarId as string) || undefined,
+    memberId: (row.memberId as string) || undefined,
     createdAt: row.createdAt as string,
     updatedAt: row.updatedAt as string,
     items,
@@ -107,13 +108,14 @@ router.post('/', async (req: Request, res: Response) => {
     const db = await getDb()
     await transaction(db, async () => {
       await db.run(
-        `INSERT INTO outfits (id, name, description, thumbnailUrl, avatarId, createdAt, updatedAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO outfits (id, name, description, thumbnailUrl, avatarId, memberId, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         id,
         body.name,
         body.description ?? null,
         body.thumbnailUrl ?? null,
         body.avatarId ?? null,
+        body.memberId ?? null,
         now,
         now,
       )
@@ -137,11 +139,12 @@ router.put('/:id', async (req: Request, res: Response) => {
     const now = new Date().toISOString()
     await transaction(db, async () => {
       await db.run(
-        `UPDATE outfits SET name = ?, description = ?, thumbnailUrl = ?, avatarId = ?, updatedAt = ? WHERE id = ?`,
+        `UPDATE outfits SET name = ?, description = ?, thumbnailUrl = ?, avatarId = ?, memberId = ?, updatedAt = ? WHERE id = ?`,
         body.name,
         body.description ?? null,
         body.thumbnailUrl ?? null,
         body.avatarId ?? null,
+        body.memberId ?? null,
         now,
         req.params.id,
       )
