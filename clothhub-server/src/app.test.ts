@@ -1,7 +1,10 @@
+import fs from 'fs'
+import path from 'path'
 import request from 'supertest'
 import { afterAll, describe, expect, it } from 'vitest'
 import { createApp } from './app'
 import { closeDb } from './db'
+import { deleteImage } from './image-storage'
 
 const app = createApp()
 
@@ -69,5 +72,108 @@ describe('ClothHub API', () => {
     expect(listed.status).toBe(200)
     expect(listed.body).toHaveLength(1)
     expect(listed.body[0]).toMatchObject(payload)
+  })
+
+  it('rejects invalid input before it reaches the database', async () => {
+    const response = await request(app).post('/api/clothes').send({
+      name: '无效衣物',
+      category: 'COAT',
+      seasons: [],
+      styleTags: [],
+    })
+
+    expect(response.status).toBe(400)
+    expect(response.body.error).toBe('请求数据不合法')
+  })
+
+  it('rejects image data whose bytes do not match its declared format', async () => {
+    const response = await request(app).post('/api/clothes').send({
+      name: '伪造图片',
+      category: 'TOP',
+      seasons: [],
+      styleTags: [],
+      imageUrl: 'data:image/png;base64,AAAA',
+    })
+
+    expect(response.status).toBe(400)
+    expect(response.body.error).toBe('图片内容与声明格式不一致')
+  })
+
+  it('stores valid images under the controlled uploads path and removes them with the item', async () => {
+    const imageUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL9TgAAAABJRU5ErkJggg=='
+    const created = await request(app).post('/api/clothes').send({
+      id: 'image-test',
+      name: '有图片的衣物',
+      category: 'TOP',
+      seasons: [],
+      styleTags: [],
+      imageUrl,
+    })
+
+    expect(created.status).toBe(201)
+    expect(created.body.imageUrl).toMatch(/^\/uploads\/clothes\/[A-Za-z0-9-]+\.png$/)
+    await request(app).get(created.body.imageUrl).expect(200).expect('Content-Type', /image\/png/)
+    await request(app).delete('/api/clothes/image-test').expect(204)
+    await request(app).get(created.body.imageUrl).expect(404)
+  })
+
+  it('never resolves an image delete request outside the controlled upload directories', async () => {
+    const dataDir = process.env.CLOTHHUB_DATA_DIR
+    expect(dataDir).toBeTruthy()
+    const sentinel = path.join(dataDir!, 'sentinel.txt')
+    fs.writeFileSync(sentinel, 'must survive')
+
+    await deleteImage('/uploads/clothes/../../sentinel.txt')
+
+    expect(fs.readFileSync(sentinel, 'utf8')).toBe('must survive')
+  })
+
+  it('rolls back an outfit create when a placement references a missing clothing item', async () => {
+    const response = await request(app).post('/api/outfits').send({
+      id: 'invalid-outfit',
+      name: '不应保存的套装',
+      items: [{
+        clothingItemId: 'missing-clothing',
+        x: 0.5,
+        y: 0.5,
+        scale: 1,
+        rotation: 0,
+        zIndex: 1,
+      }],
+    })
+
+    expect(response.status).toBe(409)
+    const loaded = await request(app).get('/api/outfits/invalid-outfit')
+    expect(loaded.status).toBe(404)
+  })
+
+  it('rolls back an outfit update when a replacement placement is invalid', async () => {
+    const response = await request(app).put('/api/outfits/weekend-outfit').send({
+      name: '不应覆盖的名称',
+      items: [{
+        clothingItemId: 'missing-clothing',
+        x: 0.5,
+        y: 0.5,
+        scale: 1,
+        rotation: 0,
+        zIndex: 1,
+      }],
+    })
+
+    expect(response.status).toBe(409)
+    const loaded = await request(app).get('/api/outfits/weekend-outfit')
+    expect(loaded.status).toBe(200)
+    expect(loaded.body.name).toBe('周末穿搭')
+    expect(loaded.body.items).toHaveLength(1)
+    expect(loaded.body.items[0].clothingItemId).toBe('trousers-test')
+  })
+
+  it('requires explicit confirmation before deleting clothing used by outfits', async () => {
+    const blocked = await request(app).delete('/api/clothes/trousers-test')
+    expect(blocked.status).toBe(409)
+    expect(blocked.body.details).toEqual({ affectedOutfitCount: 1 })
+
+    const deleted = await request(app).delete('/api/clothes/trousers-test?confirmOutfitImpact=true')
+    expect(deleted.status).toBe(204)
   })
 })

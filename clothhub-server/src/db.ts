@@ -1,29 +1,33 @@
+import fs from 'fs/promises'
 import path from 'path'
-import fs from 'fs'
 import sqlite3 from 'sqlite3'
-import { open, Database } from 'sqlite'
+import { open, type Database } from 'sqlite'
 
 const DATA_DIR = process.env.CLOTHHUB_DATA_DIR
   ? path.resolve(process.env.CLOTHHUB_DATA_DIR)
   : path.resolve(__dirname, '..', 'data')
 const DB_FILE = path.join(DATA_DIR, 'clothhub.db')
 
-let dbPromise: Promise<Database<sqlite3.Database, sqlite3.Statement>> | null = null
+export type ClothHubDatabase = Database<sqlite3.Database, sqlite3.Statement>
 
-async function ensureDataDir() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true })
-  }
+let dbPromise: Promise<ClothHubDatabase> | null = null
+
+async function createDb() {
+  await fs.mkdir(DATA_DIR, { recursive: true })
+  const db = await open({
+    filename: DB_FILE,
+    driver: sqlite3.Database,
+  })
+  await initialize(db)
+  return db
 }
 
 export async function getDb() {
   if (!dbPromise) {
-    await ensureDataDir()
-    dbPromise = open({
-      filename: DB_FILE,
-      driver: sqlite3.Database,
+    dbPromise = createDb().catch((error: unknown) => {
+      dbPromise = null
+      throw error
     })
-    await initialize(await dbPromise)
   }
   return dbPromise
 }
@@ -39,8 +43,10 @@ export function getDataDir() {
   return DATA_DIR
 }
 
-async function initialize(db: Database) {
+async function initialize(db: ClothHubDatabase) {
   await db.exec('PRAGMA foreign_keys = ON')
+  await db.exec('PRAGMA journal_mode = WAL')
+  await db.exec('PRAGMA busy_timeout = 5000')
 
   await db.exec(`
     CREATE TABLE IF NOT EXISTS clothes (
@@ -48,8 +54,8 @@ async function initialize(db: Database) {
       name TEXT NOT NULL,
       category TEXT NOT NULL,
       color TEXT,
-      seasons TEXT NOT NULL, -- JSON array
-      styleTags TEXT NOT NULL, -- JSON array
+      seasons TEXT NOT NULL,
+      styleTags TEXT NOT NULL,
       imageUrl TEXT,
       notes TEXT,
       createdAt TEXT NOT NULL,

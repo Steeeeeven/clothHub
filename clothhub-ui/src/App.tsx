@@ -16,6 +16,7 @@ import {
   createOutfit,
   updateOutfit,
   deleteOutfit,
+  getClothingImpact,
   imageUrlFor,
 } from './api'
 
@@ -124,7 +125,12 @@ function App() {
 
   async function handleDelete(item: ClothingItem) {
     try {
-      await deleteClothing(item.id)
+      const { affectedOutfitCount } = await getClothingImpact(item.id)
+      if (
+        affectedOutfitCount > 0
+        && !window.confirm(`「${item.name}」已被 ${affectedOutfitCount} 个套装使用。删除后会从这些套装中移除，确定继续吗？`)
+      ) return
+      await deleteClothing(item.id, affectedOutfitCount > 0)
       setClothes((prev) => prev.filter((it) => it.id !== item.id))
       setCurrentOutfitItems((prev) => prev.filter((p) => p.clothingItemId !== item.id))
       setOutfits((prev) =>

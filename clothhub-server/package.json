@@ -16,7 +16,8 @@
     "express": "^4.19.0",
     "multer": "^1.4.5-lts.1",
     "sqlite": "^5.1.0",
-    "sqlite3": "^5.1.7"
+    "sqlite3": "^5.1.7",
+    "zod": "^4.5.4"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

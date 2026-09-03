@@ -2,6 +2,21 @@ import type { Avatar, ClothingItem, Outfit, OutfitItemPlacement } from './types'
 
 const BASE = import.meta.env.VITE_API_URL ?? ''
 
+export class ApiRequestError extends Error {
+  readonly status: number
+  readonly details: unknown
+
+  constructor(
+    message: string,
+    status: number,
+    details?: unknown,
+  ) {
+    super(message)
+    this.status = status
+    this.details = details
+  }
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     ...options,
@@ -9,7 +24,8 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   })
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
-    throw new Error((err as { error?: string }).error ?? `HTTP ${res.status}`)
+    const payload = err as { error?: string; details?: unknown }
+    throw new ApiRequestError(payload.error ?? `HTTP ${res.status}`, res.status, payload.details)
   }
   if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
@@ -29,14 +45,11 @@ export async function getClothes(): Promise<ClothingItem[]> {
 export async function createClothing(
   payload: Omit<ClothingItem, 'createdAt' | 'updatedAt'> & { id?: string },
 ): Promise<ClothingItem> {
-  const now = new Date().toISOString()
   return request<ClothingItem>('/api/clothes', {
     method: 'POST',
     body: JSON.stringify({
       ...payload,
       id: payload.id ?? undefined,
-      createdAt: now,
-      updatedAt: now,
     }),
   })
 }
@@ -51,8 +64,13 @@ export async function updateClothing(
   })
 }
 
-export async function deleteClothing(id: string): Promise<void> {
-  return request(`/api/clothes/${id}`, { method: 'DELETE' })
+export async function getClothingImpact(id: string): Promise<{ affectedOutfitCount: number }> {
+  return request(`/api/clothes/${id}/impact`)
+}
+
+export async function deleteClothing(id: string, confirmOutfitImpact = false): Promise<void> {
+  const suffix = confirmOutfitImpact ? '?confirmOutfitImpact=true' : ''
+  return request(`/api/clothes/${id}${suffix}`, { method: 'DELETE' })
 }
 
 // --- avatars ---
@@ -65,14 +83,9 @@ export async function createAvatar(payload: {
   name?: string
   imageUrl: string
 }): Promise<Avatar> {
-  const now = new Date().toISOString()
   return request<Avatar>('/api/avatars', {
     method: 'POST',
-    body: JSON.stringify({
-      ...payload,
-      createdAt: now,
-      updatedAt: now,
-    }),
+    body: JSON.stringify(payload),
   })
 }
 
@@ -93,15 +106,9 @@ export async function createOutfit(payload: {
   avatarId?: string
   items: OutfitItemPlacement[]
 }): Promise<Outfit> {
-  const now = new Date().toISOString()
   return request<Outfit>('/api/outfits', {
     method: 'POST',
-    body: JSON.stringify({
-      ...payload,
-      id: payload.id ?? undefined,
-      createdAt: now,
-      updatedAt: now,
-    }),
+    body: JSON.stringify({ ...payload, id: payload.id ?? undefined }),
   })
 }
 

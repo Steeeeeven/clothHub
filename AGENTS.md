@@ -16,6 +16,7 @@ ClothHub 是面向家庭共享使用的衣橱管理与 2D 穿搭模拟 Web 应�
 - `clothhub-server/`：Express + SQLite。
   - `src/app.ts` 导出可测试的应用工厂，`src/index.ts` 只负责监听端口；实际路由位于 `src/routes/`。
   - 数据库初始化在 `src/db.ts`；图片目录逻辑在 `src/upload.ts` 及资源路由中。
+  - 默认运行时数据目录固定为 `clothhub-server/data`；可通过绝对路径环境变量 `CLOTHHUB_DATA_DIR` 覆盖，测试必须使用临时目录。
 - `clothhub-server/data/clothhub.db` 和 `clothhub-server/data/uploads/` 是本机运行时数据，不属于源码。
 
 ## 常用命令
@@ -58,7 +59,7 @@ npm run lint
 
 - MVP 已包含衣物 CRUD、筛选、图片裁剪/擦除/魔术棒、头像上传与选择、穿搭画布，以及套装保存/加载/删除。
 - 前后端已有独立测试和根级 `npm run check`；测试使用临时数据目录，不能访问真实衣橱数据。
-- 后端仍需要输入校验、套装写入事务与安全图片生命周期处理；这些是下一阶段的首要工作。
+- API 已有运行时校验、套装事务、安全上传与受控图片删除；删除被套装引用的衣物必须先取得用户确认。
 - 根目录和两个子项目的 lockfile 已提交，用于可复现安装。
 
 ## 历史资料

@@ -4,7 +4,7 @@
 
 ## 环境
 
-- Node.js 18+
+- Node.js 22 LTS
 - 无需单独安装数据库，使用 SQLite 单文件（`data/clothhub.db`）
 
 ## 安装与运行
@@ -22,6 +22,7 @@ npm run build && npm start   # 生产
 - 默认端口：`3001`（可通过环境变量 `PORT` 修改）
 - 数据库文件：`data/clothhub.db`（首次运行自动创建）
 - 图片目录：`data/uploads/avatars`、`data/uploads/clothes`
+- 如需由进程管理器指定数据位置，可设置绝对路径环境变量 `CLOTHHUB_DATA_DIR`；数据库和图片会一同保存在该目录。
 
 ## API 概览
 

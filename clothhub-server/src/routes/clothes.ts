@@ -1,66 +1,76 @@
-import path from 'path'
-import fs from 'fs'
-import { Router, Request, Response } from 'express'
+import crypto from 'crypto'
+import { Router, type Request, type Response } from 'express'
 import { getDb } from '../db'
-import type { ClothingItem, ClothingCategory, Season } from '../models'
+import { errorResponse, HttpError } from '../errors'
+import { deleteImage, saveImage, stageImageDeletion, type StagedImageDeletion } from '../image-storage'
+import type { ClothingCategory, ClothingItem, Season } from '../models'
+import { clothingInputSchema } from '../validation'
 
 const router = Router()
-const UPLOADS_CLOTHES = path.join(process.cwd(), 'data', 'uploads', 'clothes')
 
-function createId() {
-  return Math.random().toString(36).slice(2) + Date.now().toString(36)
+function toClothing(row: Record<string, unknown>): ClothingItem {
+  return {
+    id: row.id as string,
+    name: row.name as string,
+    category: row.category as ClothingCategory,
+    color: (row.color as string) || undefined,
+    seasons: JSON.parse((row.seasons as string) || '[]') as Season[],
+    styleTags: JSON.parse((row.styleTags as string) || '[]') as string[],
+    imageUrl: (row.imageUrl as string) || undefined,
+    notes: (row.notes as string) || undefined,
+    createdAt: row.createdAt as string,
+    updatedAt: row.updatedAt as string,
+  }
 }
 
-function parseBase64Image(dataUrl: string): { ext: string; buffer: Buffer } | null {
-  const match = dataUrl.match(/^data:image\/(\w+);base64,(.+)$/)
-  if (!match) return null
-  const ext = match[1] === 'png' ? '.png' : match[1] === 'webp' ? '.webp' : '.jpg'
-  const buffer = Buffer.from(match[2], 'base64')
-  return { ext, buffer }
-}
-
-function saveImageFromBase64(id: string, imageUrl: string | undefined): string | null {
-  if (!imageUrl || !imageUrl.startsWith('data:')) return null
-  const parsed = parseBase64Image(imageUrl)
-  if (!parsed) return null
-  if (!fs.existsSync(UPLOADS_CLOTHES)) fs.mkdirSync(UPLOADS_CLOTHES, { recursive: true })
-  const filePath = path.join(UPLOADS_CLOTHES, `${id}${parsed.ext}`)
-  fs.writeFileSync(filePath, parsed.buffer)
-  return `/uploads/clothes/${id}${parsed.ext}`
+async function resolveImage(imageUrl: string | undefined): Promise<{ imageUrl?: string; savedUrl?: string }> {
+  if (!imageUrl) return {}
+  if (imageUrl.startsWith('data:')) {
+    const savedUrl = await saveImage('clothes', imageUrl)
+    return { imageUrl: savedUrl, savedUrl }
+  }
+  if (/^\/uploads\/clothes\/[A-Za-z0-9-]+\.(?:png|jpg|webp)$/.test(imageUrl)) return { imageUrl }
+  throw new HttpError(400, '衣物图片必须是新上传的图片或本衣物已有的图片地址')
 }
 
 router.get('/', async (_req: Request, res: Response) => {
   try {
     const db = await getDb()
-    const rows = await db.all('SELECT * FROM clothes ORDER BY createdAt DESC')
-    const list: ClothingItem[] = rows.map((r: Record<string, unknown>) => ({
-      id: r.id as string,
-      name: r.name as string,
-      category: r.category as ClothingCategory,
-      color: (r.color as string) || undefined,
-      seasons: JSON.parse((r.seasons as string) || '[]') as Season[],
-      styleTags: JSON.parse((r.styleTags as string) || '[]') as string[],
-      imageUrl: (r.imageUrl as string) || undefined,
-      notes: (r.notes as string) || undefined,
-      createdAt: r.createdAt as string,
-      updatedAt: r.updatedAt as string,
-    }))
-    res.json(list)
-  } catch (e) {
-    console.error(e)
-    res.status(500).json({ error: 'Failed to load clothes' })
+    const rows = await db.all('SELECT * FROM clothes ORDER BY createdAt DESC') as Record<string, unknown>[]
+    res.json(rows.map(toClothing))
+  } catch (error) {
+    console.error(error)
+    const response = errorResponse(error)
+    res.status(response.status).json(response.body)
+  }
+})
+
+router.get('/:id/impact', async (req: Request, res: Response) => {
+  try {
+    const db = await getDb()
+    const clothing = await db.get('SELECT id FROM clothes WHERE id = ?', req.params.id)
+    if (!clothing) throw new HttpError(404, '衣物不存在')
+    const result = await db.get(
+      'SELECT COUNT(DISTINCT outfitId) AS count FROM outfit_items WHERE clothingItemId = ?',
+      req.params.id,
+    ) as { count: number }
+    res.json({ affectedOutfitCount: result.count })
+  } catch (error) {
+    console.error(error)
+    const response = errorResponse(error)
+    res.status(response.status).json(response.body)
   }
 })
 
 router.post('/', async (req: Request, res: Response) => {
+  let savedImageUrl: string | undefined
+  let persisted = false
   try {
-    const body = req.body as Record<string, unknown>
-    const id = (body.id as string) || createId()
+    const body = clothingInputSchema.parse(req.body)
+    const id = body.id ?? crypto.randomUUID()
+    const image = await resolveImage(body.imageUrl)
+    savedImageUrl = image.savedUrl
     const now = new Date().toISOString()
-    let imageUrl = (body.imageUrl as string) || undefined
-    const savedPath = saveImageFromBase64(id, imageUrl)
-    if (savedPath) imageUrl = savedPath
-
     const db = await getDb()
     await db.run(
       `INSERT INTO clothes (id, name, category, color, seasons, styleTags, imageUrl, notes, createdAt, updatedAt)
@@ -69,48 +79,39 @@ router.post('/', async (req: Request, res: Response) => {
       body.name,
       body.category,
       body.color ?? null,
-      JSON.stringify(body.seasons ?? []),
-      JSON.stringify(body.styleTags ?? []),
-      imageUrl ?? null,
+      JSON.stringify(body.seasons),
+      JSON.stringify(body.styleTags),
+      image.imageUrl ?? null,
       body.notes ?? null,
       now,
       now,
     )
+    persisted = true
     const row = await db.get('SELECT * FROM clothes WHERE id = ?', id) as Record<string, unknown>
-    const item: ClothingItem = {
-      id: row.id as string,
-      name: row.name as string,
-      category: row.category as ClothingCategory,
-      color: (row.color as string) || undefined,
-      seasons: JSON.parse((row.seasons as string) || '[]') as Season[],
-      styleTags: JSON.parse((row.styleTags as string) || '[]') as string[],
-      imageUrl: (row.imageUrl as string) || undefined,
-      notes: (row.notes as string) || undefined,
-      createdAt: row.createdAt as string,
-      updatedAt: row.updatedAt as string,
-    }
-    res.status(201).json(item)
-  } catch (e) {
-    console.error(e)
-    res.status(500).json({ error: 'Failed to create clothing' })
+    res.status(201).json(toClothing(row))
+  } catch (error) {
+    if (savedImageUrl && !persisted) await deleteImage(savedImageUrl)
+    console.error(error)
+    const response = errorResponse(error)
+    res.status(response.status).json(response.body)
   }
 })
 
 router.put('/:id', async (req: Request, res: Response) => {
+  let savedImageUrl: string | undefined
+  let persisted = false
+  let stagedOldImage: StagedImageDeletion | undefined
   try {
-    const id = req.params.id
-    const body = req.body as Record<string, unknown>
-    let imageUrl = (body.imageUrl as string) || undefined
-    const savedPath = saveImageFromBase64(id, imageUrl)
-    if (savedPath) imageUrl = savedPath
-
+    const body = clothingInputSchema.omit({ id: true }).parse(req.body)
     const db = await getDb()
-    const existing = await db.get('SELECT imageUrl FROM clothes WHERE id = ?', id) as { imageUrl: string } | undefined
-    if (!existing) {
-      res.status(404).json({ error: 'Clothing not found' })
-      return
+    const existing = await db.get('SELECT imageUrl FROM clothes WHERE id = ?', req.params.id) as { imageUrl: string | null } | undefined
+    if (!existing) throw new HttpError(404, '衣物不存在')
+    const image = await resolveImage(body.imageUrl)
+    savedImageUrl = image.savedUrl
+    const finalImageUrl = image.imageUrl ?? existing.imageUrl
+    if (savedImageUrl && existing.imageUrl !== savedImageUrl) {
+      stagedOldImage = await stageImageDeletion(existing.imageUrl)
     }
-    const finalImageUrl = imageUrl !== undefined ? imageUrl : existing.imageUrl
     const now = new Date().toISOString()
     await db.run(
       `UPDATE clothes SET name = ?, category = ?, color = ?, seasons = ?, styleTags = ?, imageUrl = ?, notes = ?, updatedAt = ?
@@ -118,51 +119,51 @@ router.put('/:id', async (req: Request, res: Response) => {
       body.name,
       body.category,
       body.color ?? null,
-      JSON.stringify(body.seasons ?? []),
-      JSON.stringify(body.styleTags ?? []),
+      JSON.stringify(body.seasons),
+      JSON.stringify(body.styleTags),
       finalImageUrl ?? null,
       body.notes ?? null,
       now,
-      id,
+      req.params.id,
     )
-    const row = await db.get('SELECT * FROM clothes WHERE id = ?', id) as Record<string, unknown>
-    const item: ClothingItem = {
-      id: row.id as string,
-      name: row.name as string,
-      category: row.category as ClothingCategory,
-      color: (row.color as string) || undefined,
-      seasons: JSON.parse((row.seasons as string) || '[]') as Season[],
-      styleTags: JSON.parse((row.styleTags as string) || '[]') as string[],
-      imageUrl: (row.imageUrl as string) || undefined,
-      notes: (row.notes as string) || undefined,
-      createdAt: row.createdAt as string,
-      updatedAt: row.updatedAt as string,
-    }
-    res.json(item)
-  } catch (e) {
-    console.error(e)
-    res.status(500).json({ error: 'Failed to update clothing' })
+    persisted = true
+    if (stagedOldImage) await stagedOldImage.cleanup().catch((error: unknown) => console.error('Failed to remove replaced image', error))
+    const row = await db.get('SELECT * FROM clothes WHERE id = ?', req.params.id) as Record<string, unknown>
+    res.json(toClothing(row))
+  } catch (error) {
+    if (stagedOldImage && !persisted) await stagedOldImage.restore()
+    if (savedImageUrl && !persisted) await deleteImage(savedImageUrl)
+    console.error(error)
+    const response = errorResponse(error)
+    res.status(response.status).json(response.body)
   }
 })
 
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
-    const id = req.params.id
     const db = await getDb()
-    const row = await db.get('SELECT imageUrl FROM clothes WHERE id = ?', id) as { imageUrl: string } | undefined
-    if (row?.imageUrl) {
-      const filePath = path.join(process.cwd(), row.imageUrl)
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
+    const row = await db.get('SELECT imageUrl FROM clothes WHERE id = ?', req.params.id) as { imageUrl: string | null } | undefined
+    if (!row) throw new HttpError(404, '衣物不存在')
+    const impact = await db.get(
+      'SELECT COUNT(DISTINCT outfitId) AS count FROM outfit_items WHERE clothingItemId = ?',
+      req.params.id,
+    ) as { count: number }
+    if (impact.count > 0 && req.query.confirmOutfitImpact !== 'true') {
+      throw new HttpError(409, '该衣物已被套装使用，请确认后再删除', { affectedOutfitCount: impact.count })
     }
-    const result = await db.run('DELETE FROM clothes WHERE id = ?', id)
-    if ((result as { changes: number }).changes === 0) {
-      res.status(404).json({ error: 'Clothing not found' })
-      return
+    const stagedImage = await stageImageDeletion(row.imageUrl)
+    try {
+      await db.run('DELETE FROM clothes WHERE id = ?', req.params.id)
+    } catch (error) {
+      await stagedImage.restore()
+      throw error
     }
+    await stagedImage.cleanup().catch((error: unknown) => console.error('Failed to remove deleted image', error))
     res.status(204).send()
-  } catch (e) {
-    console.error(e)
-    res.status(500).json({ error: 'Failed to delete clothing' })
+  } catch (error) {
+    console.error(error)
+    const response = errorResponse(error)
+    res.status(response.status).json(response.body)
   }
 })
 

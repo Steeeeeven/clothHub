@@ -130,7 +130,7 @@ npm run dev           # 同时启动 clothhub-server 和 clothhub-ui
 
 ## 部署到树莓派 4B 的建议流程（简版）
 
-1. 在树莓派上安装 Node.js（推荐 LTS 版本，如 18/20）。
+1. 在树莓派上安装 Node.js 22 LTS（前端构建依赖 Vite 7，Node 18 不再受支持）。
 2. 将本仓库拷贝到树莓派（git clone 或 scp）。
 3. 在树莓派上执行（根目录）：
 
@@ -167,4 +167,3 @@ npm run dev           # 同时启动 clothhub-server 和 clothhub-ui
 - 更丰富的图层操作（上移一层 / 下移一层 / 对齐 / 吸附等）
 
 > 带删除线的条目表示曾经讨论过但目前暂不优先实现或已经被其他设计替代。未来可以按需要逐步扩展。
-
