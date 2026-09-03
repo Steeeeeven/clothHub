@@ -47,6 +47,7 @@ const outfitObjectSchema = z.object({
   name: z.string().trim().min(1, '套装名称不能为空').max(120),
   description: optionalText(1_000),
   thumbnailUrl: z.string().max(14_000_000).optional(),
+  tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
   avatarId: idSchema.optional().nullable(),
   memberId: idSchema.optional().nullable(),
   items: z.array(placementSchema).max(100).default([]),

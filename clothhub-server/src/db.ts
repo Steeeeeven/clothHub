@@ -107,7 +107,10 @@ async function initialize(db: ClothHubDatabase) {
   await ensureColumn(db, 'clothes', 'memberId', 'TEXT')
   await ensureColumn(db, 'clothes', 'storageStatus', "TEXT NOT NULL DEFAULT 'ACTIVE'")
   await ensureColumn(db, 'clothes', 'storageLocation', 'TEXT')
+  await ensureColumn(db, 'clothes', 'wearCount', 'INTEGER NOT NULL DEFAULT 0')
+  await ensureColumn(db, 'clothes', 'lastWornAt', 'TEXT')
   await ensureColumn(db, 'outfits', 'memberId', 'TEXT')
+  await ensureColumn(db, 'outfits', 'tags', "TEXT NOT NULL DEFAULT '[]'")
 }
 
 async function ensureColumn(db: ClothHubDatabase, table: string, column: string, definition: string) {

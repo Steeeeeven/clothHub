@@ -105,6 +105,7 @@ export function ClothingList({
               <div className="card-meta">
                 <span>{categoryLabels[it.category]}</span>
                 <span>{storageStatusLabels[it.storageStatus]}</span>
+                <span>已穿 {it.wearCount} 次</span>
                 {it.color && <span>{it.color}</span>}
                 {it.seasons.length > 0 && (
                     <span>{it.seasons.map((season) => seasonLabels[season]).join('/')}</span>

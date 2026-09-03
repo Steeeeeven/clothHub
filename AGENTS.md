@@ -14,6 +14,7 @@ ClothHub 是面向家庭共享使用的衣橱管理与 2D 穿搭模拟 Web 应�
   - 衣物、头像和套装是服务端数据；只有未保存的画布草稿存放在 `localStorage`。
   - 穿搭元素的 `x`、`y` 使用相对坐标，不要改成依赖某个屏幕像素尺寸的持久化格式。
   - 家庭成员是衣物与套装的可选归属；衣物的 `storageStatus` 和 `storageLocation` 描述其是否可用于当前穿搭。画布只显示状态为 `ACTIVE` 的可用衣物。
+  - 本地规则推荐只能使用可穿衣物，并优先选择当前季节、穿着次数更少或更久未穿的单品；不能把它描述为 AI 视觉试穿。
 - `clothhub-server/`：Express + SQLite。
   - `src/app.ts` 导出可测试的应用工厂，`src/index.ts` 只负责监听端口；实际路由位于 `src/routes/`。
   - 数据库初始化在 `src/db.ts`；图片目录逻辑在 `src/upload.ts` 及资源路由中。

@@ -21,6 +21,8 @@ function toClothing(row: Record<string, unknown>): ClothingItem {
     memberId: (row.memberId as string) || undefined,
     storageStatus: ((row.storageStatus as ClothingStorageStatus) || 'ACTIVE'),
     storageLocation: (row.storageLocation as string) || undefined,
+    wearCount: Number(row.wearCount ?? 0),
+    lastWornAt: (row.lastWornAt as string) || undefined,
     createdAt: row.createdAt as string,
     updatedAt: row.updatedAt as string,
   }
@@ -142,6 +144,29 @@ router.put('/:id', async (req: Request, res: Response) => {
   } catch (error) {
     if (stagedOldImage && !persisted) await stagedOldImage.restore()
     if (savedImageUrl && !persisted) await deleteImage(savedImageUrl)
+    console.error(error)
+    const response = errorResponse(error)
+    res.status(response.status).json(response.body)
+  }
+})
+
+router.post('/:id/wear', async (req: Request, res: Response) => {
+  try {
+    const db = await getDb()
+    const now = new Date().toISOString()
+    const result = await db.run(
+      "UPDATE clothes SET wearCount = wearCount + 1, lastWornAt = ? WHERE id = ? AND storageStatus = 'ACTIVE'",
+      now,
+      req.params.id,
+    )
+    if ((result as { changes: number }).changes === 0) {
+      const existing = await db.get('SELECT id FROM clothes WHERE id = ?', req.params.id)
+      if (!existing) throw new HttpError(404, '衣物不存在')
+      throw new HttpError(409, '只有状态为“可穿”的衣物可以记录穿着')
+    }
+    const row = await db.get('SELECT * FROM clothes WHERE id = ?', req.params.id) as Record<string, unknown>
+    res.json(toClothing(row))
+  } catch (error) {
     console.error(error)
     const response = errorResponse(error)
     res.status(response.status).json(response.body)

@@ -54,6 +54,7 @@ describe('ClothHub API', () => {
     const payload = {
       id: 'weekend-outfit',
       name: '周末穿搭',
+      tags: ['休闲', '周末'],
       items: [{
         clothingItemId: 'trousers-test',
         x: 0.5,
@@ -218,5 +219,34 @@ describe('ClothHub API', () => {
     await request(app).get('/api/health').expect(401)
     await request(app).get('/api/health').auth('family', 'long-test-password').expect(200)
     delete process.env.CLOTHHUB_BASIC_AUTH
+  })
+
+  it('records wear frequency only for clothes currently available to wear', async () => {
+    await request(app).post('/api/clothes').send({
+      id: 'wear-test',
+      name: '常穿外套',
+      category: 'TOP',
+      seasons: ['AUTUMN'],
+      styleTags: [],
+    }).expect(201)
+
+    const first = await request(app).post('/api/clothes/wear-test/wear')
+    expect(first.status).toBe(200)
+    expect(first.body.wearCount).toBe(1)
+    expect(first.body.lastWornAt).toBeTruthy()
+
+    const second = await request(app).post('/api/clothes/wear-test/wear')
+    expect(second.status).toBe(200)
+    expect(second.body.wearCount).toBe(2)
+
+    const stored = await request(app).post('/api/clothes').send({
+      id: 'stored-wear-test',
+      name: '收纳外套',
+      category: 'TOP',
+      seasons: [],
+      styleTags: [],
+      storageStatus: 'STORED',
+    }).expect(201)
+    expect((await request(app).post(`/api/clothes/${stored.body.id}/wear`)).status).toBe(409)
   })
 })

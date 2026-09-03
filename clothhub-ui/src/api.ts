@@ -69,7 +69,7 @@ export async function getClothes(): Promise<ClothingItem[]> {
 }
 
 export async function createClothing(
-  payload: Omit<ClothingItem, 'createdAt' | 'updatedAt'> & { id?: string },
+  payload: Omit<ClothingItem, 'createdAt' | 'updatedAt' | 'wearCount' | 'lastWornAt'> & { id?: string },
 ): Promise<ClothingItem> {
   return request<ClothingItem>('/api/clothes', {
     method: 'POST',
@@ -97,6 +97,10 @@ export async function getClothingImpact(id: string): Promise<{ affectedOutfitCou
 export async function deleteClothing(id: string, confirmOutfitImpact = false): Promise<void> {
   const suffix = confirmOutfitImpact ? '?confirmOutfitImpact=true' : ''
   return request(`/api/clothes/${id}${suffix}`, { method: 'DELETE' })
+}
+
+export async function markClothingWorn(id: string): Promise<ClothingItem> {
+  return request<ClothingItem>(`/api/clothes/${id}/wear`, { method: 'POST' })
 }
 
 // --- avatars ---
@@ -129,6 +133,7 @@ export async function createOutfit(payload: {
   name: string
   description?: string
   thumbnailUrl?: string
+  tags?: string[]
   avatarId?: string
   memberId?: string
   items: OutfitItemPlacement[]

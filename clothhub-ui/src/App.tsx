@@ -6,6 +6,7 @@ import { ClothingForm } from './components/ClothingForm'
 import { ClothingList } from './components/ClothingList'
 import { ImageEditorModal } from './components/ImageEditorModal'
 import { loadCanvasDraft, saveCanvasDraft } from './storage'
+import { downloadDataUrl, renderOutfitImage } from './canvas-export'
 import {
   getClothes,
   getOutfits,
@@ -18,6 +19,7 @@ import {
   updateOutfit,
   deleteOutfit,
   getClothingImpact,
+  markClothingWorn,
   createMember,
   deleteMember,
   getMembers,
@@ -46,6 +48,9 @@ function App() {
   const [filterCategory, setFilterCategory] = useState<ClothingCategory | 'ALL'>('ALL')
   const [filterSeason, setFilterSeason] = useState<Season | 'ALL'>('ALL')
   const [keyword, setKeyword] = useState('')
+  const [outfitKeyword, setOutfitKeyword] = useState('')
+  const [outfitSort, setOutfitSort] = useState<'UPDATED_DESC' | 'NAME_ASC' | 'ITEMS_DESC'>('UPDATED_DESC')
+  const [recommendSeason, setRecommendSeason] = useState<Season>('AUTUMN')
 
   // outfit canvas state
   const [currentOutfitItems, setCurrentOutfitItems] = useState<OutfitItemPlacement[]>([])
@@ -117,7 +122,7 @@ function App() {
   }, [currentAvatarId, currentOutfitId, currentOutfitItems])
 
   async function handleCreateOrUpdate(
-    payload: Omit<ClothingItem, 'id' | 'createdAt' | 'updatedAt'>,
+    payload: Omit<ClothingItem, 'id' | 'createdAt' | 'updatedAt' | 'wearCount' | 'lastWornAt'>,
   ) {
     try {
       if (editing) {
@@ -320,11 +325,21 @@ function App() {
     if (!name) return
     const description = window.prompt('套装说明（可留空）', saveAsNew || !existing ? '' : existing.description ?? '')
     if (description === null) return
+    const tagsInput = window.prompt('套装标签（用空格、逗号或分号分隔）', saveAsNew || !existing ? '' : existing.tags.join(' '))
+    if (tagsInput === null) return
+    const tags = tagsInput.split(/[ ,;，；]/).map((tag) => tag.trim()).filter(Boolean)
     try {
+      const thumbnailUrl = await renderOutfitImage(
+        currentAvatarId ? avatars.find((avatar) => avatar.id === currentAvatarId) : undefined,
+        currentOutfitItems,
+        clothes,
+      )
       if (currentOutfitId && !saveAsNew) {
         const updated = await updateOutfit(currentOutfitId, {
           name,
           description,
+          tags,
+          thumbnailUrl,
           items: currentOutfitItems,
           avatarId: currentAvatarId ?? undefined,
           memberId: currentMemberId ?? undefined,
@@ -337,6 +352,8 @@ function App() {
           id: createId(),
           name,
           description,
+          tags,
+          thumbnailUrl,
           avatarId: currentAvatarId ?? undefined,
           memberId: currentMemberId ?? undefined,
           items: currentOutfitItems,
@@ -356,6 +373,57 @@ function App() {
     setCurrentAvatarId(o.avatarId ?? null)
     setCurrentMemberId(o.memberId ?? null)
     setPage('OUTFIT_CANVAS')
+  }
+
+  async function handleExportOutfit() {
+    try {
+      const image = await renderOutfitImage(
+        currentAvatarId ? avatars.find((avatar) => avatar.id === currentAvatarId) : undefined,
+        currentOutfitItems,
+        clothes,
+      )
+      downloadDataUrl(image, `clothhub-${new Date().toISOString().slice(0, 10)}.jpg`)
+    } catch (error) {
+      alert(error instanceof Error ? error.message : '导出套装图片失败')
+    }
+  }
+
+  function handleRecommendOutfit() {
+    if (currentOutfitItems.length > 0 && !window.confirm('这会替换当前画布。确定按季节和穿着频率生成一套候选穿搭吗？')) return
+    const positions: Record<ClothingCategory, { x: number; y: number }> = {
+      TOP: { x: 0.5, y: 0.42 },
+      BOTTOM: { x: 0.5, y: 0.62 },
+      SHOES: { x: 0.5, y: 0.83 },
+      HAT: { x: 0.5, y: 0.23 },
+    }
+    const picks = (['TOP', 'BOTTOM', 'SHOES', 'HAT'] as ClothingCategory[])
+      .map((category) => canvasClothes
+        .filter((item) => item.category === category && (item.seasons.length === 0 || item.seasons.includes(recommendSeason)))
+        .sort((left, right) => left.wearCount - right.wearCount || (left.lastWornAt ?? '').localeCompare(right.lastWornAt ?? ''))[0])
+      .filter((item): item is ClothingItem => Boolean(item))
+    if (picks.length === 0) {
+      alert('没有找到当前成员在该季节可穿的衣物。')
+      return
+    }
+    replaceCanvasItems(() => picks.map((item, index) => ({
+      clothingItemId: item.id,
+      ...positions[item.category],
+      scale: 1,
+      rotation: 0,
+      zIndex: index + 1,
+    })))
+    setSelectedClothingItemId(picks[0].id)
+  }
+
+  async function handleMarkCurrentOutfitWorn() {
+    try {
+      const updated = await Promise.all(currentOutfitItems.map((placement) => markClothingWorn(placement.clothingItemId)))
+      const byId = new Map(updated.map((item) => [item.id, item]))
+      setClothes((previous) => previous.map((item) => byId.get(item.id) ?? item))
+      alert('已记录本套穿着次数。')
+    } catch (error) {
+      alert(error instanceof Error ? error.message : '记录穿着失败')
+    }
   }
 
   async function handleDeleteOutfit(o: Outfit) {
@@ -415,6 +483,17 @@ function App() {
   const visibleOutfits = currentMemberId
     ? outfits.filter((outfit) => outfit.memberId === currentMemberId)
     : outfits
+  const filteredOutfits = [...visibleOutfits]
+    .filter((outfit) => {
+      const query = outfitKeyword.trim().toLowerCase()
+      if (!query) return true
+      return `${outfit.name} ${outfit.description ?? ''} ${outfit.tags.join(' ')}`.toLowerCase().includes(query)
+    })
+    .sort((left, right) => {
+      if (outfitSort === 'NAME_ASC') return left.name.localeCompare(right.name, 'zh-CN')
+      if (outfitSort === 'ITEMS_DESC') return right.items.length - left.items.length
+      return right.updatedAt.localeCompare(left.updatedAt)
+    })
   const selectedItem = selectedClothingItemId
     ? currentOutfitItems.find((item) => item.clothingItemId === selectedClothingItemId)
     : undefined
@@ -731,6 +810,8 @@ function App() {
                           另存为新套装
                         </button>
                       )}
+                      <button type="button" onClick={handleExportOutfit} disabled={currentOutfitItems.length === 0}>导出图片</button>
+                      <button type="button" onClick={handleMarkCurrentOutfitWorn} disabled={currentOutfitItems.length === 0}>记录今天穿了</button>
                       <button
                         type="button"
                         onClick={() => {
@@ -741,6 +822,18 @@ function App() {
                       >
                         清空画布
                       </button>
+                    </div>
+                    <div className="field" style={{ margin: 0 }}>
+                      <span>按季节推荐</span>
+                      <div className="actions">
+                        <select value={recommendSeason} onChange={(event) => setRecommendSeason(event.target.value as Season)}>
+                          <option value="SPRING">春</option>
+                          <option value="SUMMER">夏</option>
+                          <option value="AUTUMN">秋</option>
+                          <option value="WINTER">冬</option>
+                        </select>
+                        <button type="button" onClick={handleRecommendOutfit}>生成候选</button>
+                      </div>
                     </div>
                     {selectedItem && (
                       <div
@@ -819,15 +912,29 @@ function App() {
         {!loading && !loadError && page === 'OUTFITS' && (
           <div className="panel">
             <h2>套装列表</h2>
+            <div className="filters">
+              <input
+                placeholder="搜索套装名称、说明或标签"
+                value={outfitKeyword}
+                onChange={(event) => setOutfitKeyword(event.target.value)}
+              />
+              <select value={outfitSort} onChange={(event) => setOutfitSort(event.target.value as typeof outfitSort)}>
+                <option value="UPDATED_DESC">按最近更新</option>
+                <option value="NAME_ASC">按名称</option>
+                <option value="ITEMS_DESC">按单品数量</option>
+              </select>
+            </div>
             <div className="grid">
-              {visibleOutfits.map((o) => (
+              {filteredOutfits.map((o) => (
                 <div key={o.id} className="card-item">
+                  {o.thumbnailUrl && <img src={imageUrlFor(o.thumbnailUrl)} alt={`${o.name} 缩略图`} className="card-thumb" />}
                   <div className="card-main">
                     <div className="card-title">{o.name}</div>
                     <div className="card-meta">
                       <span>{new Date(o.updatedAt).toLocaleString()}</span>
                       <span>{o.items.length} 件单品</span>
                     </div>
+                    {o.tags.length > 0 && <div className="tags">{o.tags.map((tag) => <span key={tag} className="tag">{tag}</span>)}</div>}
                   </div>
                   <div className="card-actions">
                     <button type="button" onClick={() => handleLoadOutfit(o)}>
@@ -843,7 +950,7 @@ function App() {
                   </div>
                 </div>
               ))}
-              {visibleOutfits.length === 0 && <div className="empty">尚未保存任何套装</div>}
+              {filteredOutfits.length === 0 && <div className="empty">尚未找到符合条件的套装</div>}
             </div>
           </div>
         )}

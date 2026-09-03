@@ -24,6 +24,8 @@ export interface ClothingItem {
   memberId?: string
   storageStatus: ClothingStorageStatus
   storageLocation?: string
+  wearCount: number
+  lastWornAt?: string
   createdAt: string
   updatedAt: string
 }
@@ -42,6 +44,7 @@ export interface Outfit {
   name: string
   description?: string
   thumbnailUrl?: string
+  tags: string[]
   avatarId?: string
   memberId?: string
   createdAt: string

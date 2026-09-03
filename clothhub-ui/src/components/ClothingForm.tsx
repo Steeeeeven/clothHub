@@ -8,7 +8,7 @@ interface ClothingFormProps {
   initial?: ClothingItem | null
   members: FamilyMember[]
   defaultMemberId?: string | null
-  onSubmit: (item: Omit<ClothingItem, 'id' | 'createdAt' | 'updatedAt'>) => void
+  onSubmit: (item: Omit<ClothingItem, 'id' | 'createdAt' | 'updatedAt' | 'wearCount' | 'lastWornAt'>) => void
   onCancel: () => void
 }
 
