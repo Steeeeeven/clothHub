@@ -2,7 +2,9 @@ import path from 'path'
 import fs from 'fs'
 import multer from 'multer'
 
-const DATA_DIR = path.join(process.cwd(), 'data')
+const DATA_DIR = process.env.CLOTHHUB_DATA_DIR
+  ? path.resolve(process.env.CLOTHHUB_DATA_DIR)
+  : path.resolve(__dirname, '..', 'data')
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads')
 const AVATARS_DIR = path.join(UPLOADS_DIR, 'avatars')
 const CLOTHES_DIR = path.join(UPLOADS_DIR, 'clothes')

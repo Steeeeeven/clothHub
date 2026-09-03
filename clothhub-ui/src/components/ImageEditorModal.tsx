@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { MouseEvent } from 'react'
 
 type Tool = 'none' | 'erase' | 'crop' | 'magic'
 
@@ -37,7 +38,6 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
   const [hoverPoint, setHoverPoint] = useState<Point | null>(null)
 
   const [cropRect, setCropRect] = useState<CropRect | null>(null)
-  const [isCropping, setIsCropping] = useState(false)
   const cropStartRef = useRef<Point | null>(null)
 
   // 加载源图片到 canvas
@@ -116,7 +116,7 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
     })
   }
 
-  function getCanvasPoint(evt: React.MouseEvent<HTMLElement, MouseEvent>): Point | null {
+  function getCanvasPoint(evt: MouseEvent<HTMLElement>): Point | null {
     if (!canvasRef.current) return null
     const rect = canvasRef.current.getBoundingClientRect()
     if (rect.width === 0 || rect.height === 0) return null
@@ -152,7 +152,7 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
   }
 
   function handleCanvasMouseDown(
-    evt: React.MouseEvent<HTMLElement, MouseEvent>,
+    evt: MouseEvent<HTMLElement>,
   ) {
     if (!imageData) return
     const p = getCanvasPoint(evt)
@@ -180,7 +180,7 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
   }
 
   function handleCanvasMouseMove(
-    evt: React.MouseEvent<HTMLElement, MouseEvent>,
+    evt: MouseEvent<HTMLElement>,
   ) {
     const p = getCanvasPoint(evt)
     if (tool === 'erase' && p) {
@@ -251,12 +251,12 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
     setWorkingWidth(sw)
     setWorkingHeight(sh)
     setCropRect(null)
-    setIsCropping(false)
   }
 
   function applyMagicWand(p: Point) {
     if (!imageData) return
-    const { width, height, data } = imageData
+    const { width, height } = imageData
+    const data = new Uint8ClampedArray(imageData.data)
     const x0 = Math.round(p.x)
     const y0 = Math.round(p.y)
     if (x0 < 0 || x0 >= width || y0 < 0 || y0 >= height) return
@@ -466,7 +466,6 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
                 type="button"
                 onClick={() => {
                   setTool('erase')
-                  setIsCropping(false)
                   setHoverPoint(null)
                 }}
                 style={{
@@ -484,7 +483,6 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
                 type="button"
                 onClick={() => {
                   setTool('crop')
-                  setIsCropping(true)
                   setHoverPoint(null)
                 }}
                 style={{
@@ -502,7 +500,6 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
                 type="button"
                 onClick={() => {
                   setTool('magic')
-                  setIsCropping(false)
                   setHoverPoint(null)
                 }}
                 style={{
@@ -588,4 +585,3 @@ export function ImageEditorModal({ isOpen, source, onConfirm, onCancel }: ImageE
     </div>
   )
 }
-

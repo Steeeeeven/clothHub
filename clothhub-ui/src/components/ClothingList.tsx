@@ -1,5 +1,6 @@
 import type { ClothingItem, ClothingCategory, Season } from '../types'
 import { imageUrlFor } from '../api'
+import { categoryLabels, seasonLabels } from '../labels'
 
 interface ClothingListProps {
   items: ClothingItem[]
@@ -29,6 +30,14 @@ const seasonOptions: { value: Season | 'ALL'; label: string }[] = [
   { value: 'WINTER', label: '冬' },
 ]
 
+function isCategoryFilter(value: string): value is ClothingCategory | 'ALL' {
+  return categoryOptions.some((option) => option.value === value)
+}
+
+function isSeasonFilter(value: string): value is Season | 'ALL' {
+  return seasonOptions.some((option) => option.value === value)
+}
+
 export function ClothingList({
   items,
   onEdit,
@@ -55,14 +64,24 @@ export function ClothingList({
     <div className="panel">
       <h2>衣物列表</h2>
       <div className="filters">
-        <select value={filterCategory} onChange={(e) => onFilterCategoryChange(e.target.value as any)}>
+        <select
+          value={filterCategory}
+          onChange={(e) => {
+            if (isCategoryFilter(e.target.value)) onFilterCategoryChange(e.target.value)
+          }}
+        >
           {categoryOptions.map((c) => (
             <option key={c.value} value={c.value}>
               {c.label}
             </option>
           ))}
         </select>
-        <select value={filterSeason} onChange={(e) => onFilterSeasonChange(e.target.value as any)}>
+        <select
+          value={filterSeason}
+          onChange={(e) => {
+            if (isSeasonFilter(e.target.value)) onFilterSeasonChange(e.target.value)
+          }}
+        >
           {seasonOptions.map((s) => (
             <option key={s.value} value={s.value}>
               {s.label}
@@ -84,10 +103,10 @@ export function ClothingList({
             <div className="card-main">
               <div className="card-title">{it.name}</div>
               <div className="card-meta">
-                <span>{it.category}</span>
+                <span>{categoryLabels[it.category]}</span>
                 {it.color && <span>{it.color}</span>}
                 {it.seasons.length > 0 && (
-                  <span>{it.seasons.map((s) => s[0]).join('/')}</span>
+                    <span>{it.seasons.map((season) => seasonLabels[season]).join('/')}</span>
                 )}
               </div>
               {it.styleTags.length > 0 && (
@@ -122,4 +141,3 @@ export function ClothingList({
     </div>
   )
 }
-

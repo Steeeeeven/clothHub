@@ -3,7 +3,9 @@ import fs from 'fs'
 import sqlite3 from 'sqlite3'
 import { open, Database } from 'sqlite'
 
-const DATA_DIR = path.join(process.cwd(), 'data')
+const DATA_DIR = process.env.CLOTHHUB_DATA_DIR
+  ? path.resolve(process.env.CLOTHHUB_DATA_DIR)
+  : path.resolve(__dirname, '..', 'data')
 const DB_FILE = path.join(DATA_DIR, 'clothhub.db')
 
 let dbPromise: Promise<Database<sqlite3.Database, sqlite3.Statement>> | null = null
@@ -24,6 +26,17 @@ export async function getDb() {
     await initialize(await dbPromise)
   }
   return dbPromise
+}
+
+export async function closeDb() {
+  if (!dbPromise) return
+  const db = await dbPromise
+  await db.close()
+  dbPromise = null
+}
+
+export function getDataDir() {
+  return DATA_DIR
 }
 
 async function initialize(db: Database) {

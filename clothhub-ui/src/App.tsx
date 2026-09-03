@@ -1,5 +1,6 @@
 import './App.css'
 import { useEffect, useRef, useState } from 'react'
+import type { DragEvent, MouseEvent } from 'react'
 import type { Avatar, ClothingItem, ClothingCategory, Season, Outfit, OutfitItemPlacement } from './types'
 import { ClothingForm } from './components/ClothingForm'
 import { ClothingList } from './components/ClothingList'
@@ -60,10 +61,13 @@ function App() {
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
-    setLoadError(null)
-    Promise.all([getClothes(), getOutfits(), getAvatars()])
-      .then(([loadedClothes, loadedOutfits, loadedAvatars]) => {
+    async function loadInitialData() {
+      try {
+        const [loadedClothes, loadedOutfits, loadedAvatars] = await Promise.all([
+          getClothes(),
+          getOutfits(),
+          getAvatars(),
+        ])
         if (cancelled) return
         setClothes(loadedClothes)
         setOutfits(loadedOutfits)
@@ -77,13 +81,13 @@ function App() {
           setCurrentAvatarId(draft.currentAvatarId && validAvatarIds.has(draft.currentAvatarId) ? draft.currentAvatarId : null)
           setCurrentOutfitId(draft.currentOutfitId && validOutfitIds.has(draft.currentOutfitId) ? draft.currentOutfitId : null)
         }
-      })
-      .catch((e) => {
+      } catch (e) {
         if (!cancelled) setLoadError(e instanceof Error ? e.message : '加载失败')
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoading(false)
-      })
+      }
+    }
+    void loadInitialData()
     return () => { cancelled = true }
   }, [])
 
@@ -149,7 +153,7 @@ function App() {
     setPage('OUTFIT_CANVAS')
   }
 
-  function handleCanvasDrop(e: React.DragEvent<HTMLDivElement>) {
+  function handleCanvasDrop(e: DragEvent<HTMLDivElement>) {
     const id = e.dataTransfer.getData('text/plain')
     const item = clothes.find((c) => c.id === id)
     if (!item) return
@@ -167,7 +171,7 @@ function App() {
     setCurrentOutfitItems((prev) => [...prev, placement])
   }
 
-  function handleCanvasMouseMove(e: React.MouseEvent<HTMLDivElement>) {
+  function handleCanvasMouseMove(e: MouseEvent<HTMLDivElement>) {
     if (!draggingId) return
     if ((e.buttons & 1) !== 1) {
       setDraggingId(null)
@@ -332,6 +336,7 @@ function App() {
             <div className="right-column">
               {showForm ? (
                 <ClothingForm
+                  key={editing?.id ?? 'new'}
                   initial={editing}
                   onSubmit={handleCreateOrUpdate}
                   onCancel={() => {

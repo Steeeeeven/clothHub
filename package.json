@@ -9,6 +9,15 @@
     "build": "npm run build:server && npm run build:ui",
     "build:server": "cd clothhub-server && npm run build",
     "build:ui": "cd clothhub-ui && npm run build",
+    "typecheck": "npm run typecheck:server && npm run typecheck:ui",
+    "typecheck:server": "cd clothhub-server && npm run typecheck",
+    "typecheck:ui": "cd clothhub-ui && npm run typecheck",
+    "lint": "npm run lint:ui",
+    "lint:ui": "cd clothhub-ui && npm run lint",
+    "test": "npm run test:server && npm run test:ui",
+    "test:server": "cd clothhub-server && npm run test",
+    "test:ui": "cd clothhub-ui && npm run test",
+    "check": "npm run typecheck && npm run lint && npm run test",
     "start:server": "cd clothhub-server && npm start"
   },
   "devDependencies": {

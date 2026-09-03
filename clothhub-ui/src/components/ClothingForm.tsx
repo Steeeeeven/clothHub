@@ -1,4 +1,5 @@
-import { useState, useEffect, ChangeEvent, FormEvent } from 'react'
+import { useState } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
 import type { ClothingItem, ClothingCategory, Season } from '../types'
 import { imageUrlFor } from '../api'
 import { ImageEditorModal } from './ImageEditorModal'
@@ -43,26 +44,23 @@ const defaultState: FormState = {
   imageUrl: undefined,
 }
 
+function getInitialState(initial: ClothingItem | null | undefined): FormState {
+  if (!initial) return defaultState
+  return {
+    name: initial.name,
+    category: initial.category,
+    color: initial.color ?? '',
+    seasons: initial.seasons,
+    styleTagsText: initial.styleTags.join(' '),
+    notes: initial.notes ?? '',
+    imageUrl: initial.imageUrl,
+  }
+}
+
 export function ClothingForm({ initial, onSubmit, onCancel }: ClothingFormProps) {
-  const [form, setForm] = useState<FormState>(defaultState)
+  const [form, setForm] = useState<FormState>(() => getInitialState(initial))
   const [editorSource, setEditorSource] = useState<string | null>(null)
   const [isEditorOpen, setIsEditorOpen] = useState(false)
-
-  useEffect(() => {
-    if (initial) {
-      setForm({
-        name: initial.name,
-        category: initial.category,
-        color: initial.color ?? '',
-        seasons: initial.seasons,
-        styleTagsText: initial.styleTags.join(' '),
-        notes: initial.notes ?? '',
-        imageUrl: initial.imageUrl,
-      })
-    } else {
-      setForm(defaultState)
-    }
-  }, [initial])
 
   function handleChange<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }))
@@ -203,4 +201,3 @@ export function ClothingForm({ initial, onSubmit, onCancel }: ClothingFormProps)
     </>
   )
 }
-
