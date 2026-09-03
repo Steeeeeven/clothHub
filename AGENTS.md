@@ -18,6 +18,7 @@ ClothHub 是面向家庭共享使用的衣橱管理与 2D 穿搭模拟 Web 应�
   - `src/app.ts` 导出可测试的应用工厂，`src/index.ts` 只负责监听端口；实际路由位于 `src/routes/`。
   - 数据库初始化在 `src/db.ts`；图片目录逻辑在 `src/upload.ts` 及资源路由中。
   - 默认运行时数据目录固定为 `clothhub-server/data`；可通过绝对路径环境变量 `CLOTHHUB_DATA_DIR` 覆盖，测试必须使用临时目录。
+  - 生产模式会自动托管构建后的前端；跨域来源必须通过 `CLOTHHUB_CORS_ORIGINS` 明确配置。可选 `CLOTHHUB_BASIC_AUTH` 为整个服务启用 Basic Auth。
 - `clothhub-server/data/clothhub.db` 和 `clothhub-server/data/uploads/` 是本机运行时数据，不属于源码。
 
 ## 常用命令

@@ -1,0 +1,18 @@
+[Unit]
+Description=ClothHub family wardrobe service
+After=network.target
+
+[Service]
+Type=simple
+User=clothhub
+WorkingDirectory=/opt/clothhub
+Environment=NODE_ENV=production
+Environment=PORT=3001
+Environment=CLOTHHUB_DATA_DIR=/var/lib/clothhub
+EnvironmentFile=-/etc/clothhub/clothhub.env
+ExecStart=/usr/bin/node /opt/clothhub/clothhub-server/dist/index.js
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

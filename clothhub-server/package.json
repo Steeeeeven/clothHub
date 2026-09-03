@@ -9,6 +9,8 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "backup": "node scripts/backup.cjs",
+    "restore": "node scripts/restore.cjs",
     "start": "node dist/index.js"
   },
   "dependencies": {

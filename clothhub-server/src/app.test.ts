@@ -212,4 +212,11 @@ describe('ClothHub API', () => {
     const reloadedOutfit = await request(app).get('/api/outfits/member-outfit')
     expect(reloadedOutfit.body.memberId).toBeUndefined()
   })
+
+  it('protects the whole service when basic access protection is configured', async () => {
+    process.env.CLOTHHUB_BASIC_AUTH = 'family:long-test-password'
+    await request(app).get('/api/health').expect(401)
+    await request(app).get('/api/health').auth('family', 'long-test-password').expect(200)
+    delete process.env.CLOTHHUB_BASIC_AUTH
+  })
 })

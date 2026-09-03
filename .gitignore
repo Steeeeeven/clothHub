@@ -21,6 +21,7 @@ clothhub-server/*.tsbuildinfo
 # SQLite DB & uploaded files（运行时数据，不入库）
 clothhub-server/data/clothhub.db
 clothhub-server/data/uploads/
+clothhub-server/backups/
 
 ### TypeScript
 *.tsbuildinfo

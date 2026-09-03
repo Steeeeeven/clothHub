@@ -164,6 +164,8 @@ npm run dev           # 同时启动 clothhub-server 和 clothhub-ui
 
    这样多台设备通过浏览器访问树莓派 IP，即可共享同一套衣橱与穿搭数据。
 
+> 更完整的单进程部署、systemd、自定义数据目录、局域网访问保护、备份与恢复步骤见 [部署指南](docs/deployment.md)。
+
 ---
 
 ## 后续可扩展方向（备忘）
